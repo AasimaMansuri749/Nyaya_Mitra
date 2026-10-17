@@ -1,0 +1,133 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 17px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-neutral-bg font-sans text-neutral-body;
+    min-height: 100vh;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply text-neutral-heading font-semibold;
+    line-height: 1.35;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 
+           px-6 py-3 rounded-lg 
+           bg-primary text-white font-medium
+           hover:bg-primary-600 active:bg-primary-700
+           transition-colors duration-200
+           focus:outline-none focus:ring-2 focus:ring-primary-400 focus:ring-offset-2
+           disabled:opacity-60 disabled:cursor-not-allowed;
+    min-height: 48px;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 
+           px-6 py-3 rounded-lg 
+           bg-white text-primary border border-primary/30 font-medium
+           hover:bg-primary-50 active:bg-primary-100
+           transition-colors duration-200
+           focus:outline-none focus:ring-2 focus:ring-primary-400 focus:ring-offset-2
+           disabled:opacity-60 disabled:cursor-not-allowed;
+    min-height: 48px;
+  }
+
+  .btn-accent {
+    @apply inline-flex items-center justify-center gap-2 
+           px-6 py-3 rounded-lg 
+           bg-accent text-white font-semibold
+           hover:bg-accent-600 active:bg-accent-700
+           transition-colors duration-200
+           focus:outline-none focus:ring-2 focus:ring-accent-400 focus:ring-offset-2
+           disabled:opacity-60 disabled:cursor-not-allowed;
+    min-height: 48px;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2
+           px-4 py-2 rounded-lg
+           text-neutral-body font-medium
+           hover:bg-neutral-border/50 active:bg-neutral-border
+           transition-colors duration-200
+           focus:outline-none focus:ring-2 focus:ring-primary-300 focus:ring-offset-2;
+    min-height: 44px;
+  }
+
+  .card {
+    @apply bg-neutral-surface rounded-xl border border-neutral-border shadow-soft p-6;
+  }
+
+  .card-sm {
+    @apply bg-neutral-surface rounded-lg border border-neutral-border shadow-soft p-4;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-sm font-medium;
+  }
+
+  .badge-primary {
+    @apply badge bg-primary-50 text-primary-600;
+  }
+
+  .badge-accent {
+    @apply badge bg-accent-50 text-accent-600;
+  }
+
+  .badge-info {
+    @apply badge bg-blue-50 text-blue-700;
+  }
+
+  .badge-muted {
+    @apply badge bg-neutral-border text-neutral-muted;
+  }
+
+  .section-heading {
+    @apply text-2xl font-semibold text-neutral-heading mb-2;
+  }
+
+  .page-container {
+    @apply max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10;
+  }
+
+  .input-field {
+    @apply w-full rounded-lg border border-neutral-border bg-white
+           px-4 py-3 text-base text-neutral-body
+           placeholder:text-neutral-muted
+           focus:outline-none focus:ring-2 focus:ring-primary-400 focus:border-primary
+           transition-colors duration-200;
+    min-height: 48px;
+  }
+}
+
+/* Smooth scroll */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-neutral-border rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-neutral-muted;
+}
