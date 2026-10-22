@@ -1,5 +1,23 @@
-// Mock chat responses — structured so swapping in a real API means only changing the fetch call
+/**
+ * chatData.js — Mock AI Chat Response Data
+ *
+ * This file simulates what a real AI backend would return.
+ * In a production version, the getMockResponse() function would instead
+ * make an API call to a Python/FastAPI server running an LLM (large language model).
+ *
+ * Data structure for each response:
+ *   id       — unique identifier for this response type
+ *   keywords — array of words/phrases to match in the user's message
+ *   answer   — the AI explanation text shown in the chat
+ *   steps    — array of action steps the user should follow
+ *   citations— array of relevant law sections with act name and description
+ *
+ * How matching works (see getMockResponse below):
+ *   The user's message is checked against each entry's keywords array.
+ *   The first matching entry is returned. If nothing matches, the 'default' entry is used.
+ */
 
+// Mock chat responses — structured so swapping in a real API means only changing the fetch call
 export const mockChatResponses = [
   {
     id: 'upi-fraud-1',
@@ -87,10 +105,25 @@ export const mockChatResponses = [
   },
 ];
 
+/**
+ * getMockResponse(userMessage) — Keyword-based response matcher.
+ *
+ * How it works:
+ *   1. Converts the user's message to lowercase for case-insensitive matching.
+ *   2. Searches through mockChatResponses (excluding the 'default' fallback).
+ *   3. Returns the first entry whose keywords array includes any word from the message.
+ *   4. If no match is found, returns the 'default' entry as a catch-all.
+ *
+ * In a real app: replace this entire function with a fetch() call to your backend API.
+ */
 export function getMockResponse(userMessage) {
-  const lower = userMessage.toLowerCase();
+  const lower = userMessage.toLowerCase(); // Normalise to lowercase for comparison
+
+  // Find the first response that has at least one keyword matching the message
   const match = mockChatResponses.find(r =>
     r.id !== 'default' && r.keywords.some(kw => lower.includes(kw.toLowerCase()))
   );
+
+  // Return the match, or fall back to the default 'general' response
   return match || mockChatResponses.find(r => r.id === 'default');
 }

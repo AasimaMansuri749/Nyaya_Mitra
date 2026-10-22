@@ -1,110 +1,192 @@
+/**
+ * AskNyaya.jsx — AI Legal Assistant Interface
+ *
+ * A minimal chat console in the style of modern AI apps:
+ *   1. A slim top bar: "Nyaya AI" on the left, new chat + menu on the right
+ *   2. Empty state: logo, greeting and a few suggestion chips, with the
+ *      input box centered right below them
+ *   3. Once the chat starts: a scrollable conversation, and the input box
+ *      pinned to the bottom of the screen
+ *
+ * Styling uses the compact "nm-*" design tokens (see src/index.css, .nm-chat).
+ *
+ * State used:
+ *   input         — the current text in the textarea
+ *   attachedFile  — a File object if the user attached a screenshot/PDF
+ *   isRecording   — true while the browser is capturing voice input
+ *   isThinking    — true while the AI is "thinking" (typing dots shown)
+ *   messages      — array of all chat messages (role: 'user' | 'ai')
+ *   menuOpen      — true while the top-bar menu is open
+ *
+ * Mock AI:
+ *   getMockResponse() in chatData.js handles response selection.
+ *   The setTimeout in requestReply simulates network latency.
+ *   In production: replace it with a fetch() to the backend.
+ */
+
 import React, { useState, useRef, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Send, Bot, Paperclip, Mic, ArrowUp, Sparkles, ShieldCheck,
-  CreditCard, Smartphone, AlertTriangle, Briefcase, X, FileText, Scale, RefreshCw
+  Bot, Paperclip, Mic, ArrowUp, X, FileText, Scale, SquarePen, Menu
 } from 'lucide-react';
 import { getMockResponse } from '../mock/chatData';
 import ChatBubble from '../components/ChatBubble';
 
+/**
+ * CATEGORY_CARDS — Quick-start chips shown on the empty state.
+ *   title  — the short one-line label shown on the chip
+ *   prompt — the text sent to the AI when the chip is clicked
+ */
 const CATEGORY_CARDS = [
   {
-    icon: CreditCard,
-    bgColor: 'bg-blue-500/10 text-blue-600 border-blue-200/60',
-    title: 'Financial & UPI Fraud',
-    desc: 'Unauthorized UPI transfer, QR code scam, fake lottery.',
-    prompt: 'I paid ₹5,000 via UPI to an unknown ID after receiving a prize SMS.'
+    title: 'UPI & Payment Fraud',
+    prompt: 'I transferred ₹5,000 via UPI to an unknown ID after a fraudulent prize SMS.'
   },
   {
-    icon: Smartphone,
-    bgColor: 'bg-purple-500/10 text-purple-600 border-purple-200/60',
-    title: 'Identity & OTP Scam',
-    desc: 'Shared OTP, SIM swap, fake bank official call.',
-    prompt: 'I shared an OTP with someone claiming to be a bank official.'
+    title: 'OTP & Identity Scam',
+    prompt: 'I shared an OTP with someone claiming to be an official bank representative.'
   },
   {
-    icon: AlertTriangle,
-    bgColor: 'bg-amber-500/10 text-amber-600 border-amber-200/60',
-    title: 'Loan App Extortion',
-    desc: 'Harassment or threats from illegal instant loan apps.',
-    prompt: 'An instant loan app is demanding ₹2,000 processing fee and threatening me.'
+    title: 'Instant Loan Extortion',
+    prompt: 'An unauthorized loan app is demanding upfront fees and issuing threats.'
   },
   {
-    icon: Briefcase,
-    bgColor: 'bg-emerald-500/10 text-emerald-600 border-emerald-200/60',
-    title: 'Task & Investment Scam',
-    desc: 'Work-from-home task or crypto investment fraud.',
+    title: 'Task & Work Fraud',
     prompt: 'I deposited ₹15,000 in a work-from-home task scheme and cannot withdraw.'
   }
 ];
 
-const WELCOME_MESSAGE = "Namaste! I'm Nyaya Mitra — your AI legal assistant for cybercrime incidents. Describe what happened in your own words, and I'll generate your statutory legal analysis and step-by-step action plan.";
+// Links shown in the top-bar menu (all routes already exist in App.jsx)
+const MENU_LINKS = [
+  { to: '/',          label: 'Home' },
+  { to: '/library',   label: 'Legal library' },
+  { to: '/helplines', label: 'Helplines' }
+];
+
+const WELCOME_MESSAGE = "Namaste! I am Nyaya Mitra, your AI legal guide for cybercrime incidents. Describe what happened in plain terms, and I'll generate the relevant statutory legal provisions and immediate action protocol.";
 
 export default function AskNyaya() {
   const [input, setInput] = useState('');
   const [attachedFile, setAttachedFile] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
-  const fileInputRef = useRef(null);
-  const textareaRef = useRef(null);
-
+  const [isThinking, setIsThinking] = useState(false);
   const [messages, setMessages] = useState([
     { role: 'ai', text: WELCOME_MESSAGE }
   ]);
-  const [isThinking, setIsThinking] = useState(false);
-  const chatEndRef = useRef(null);
 
+  // True while the top-bar menu is open
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const fileInputRef = useRef(null);
+  const textareaRef = useRef(null);
+  const menuRef = useRef(null);   // used to close the menu on an outside click
+  const scrollRef = useRef(null); // the scrollable conversation area
+
+  // Auto-scroll on new message (only the conversation area, not the page)
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = scrollRef.current;
+    if (!el) return;
+    // Skip the animation if the user prefers reduced motion
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [messages, isThinking]);
 
-  // Auto-resize textarea
+  // Dynamic textarea height
   useEffect(() => {
     const ta = textareaRef.current;
     if (ta) {
       ta.style.height = 'auto';
-      ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+      ta.style.height = Math.min(ta.scrollHeight, 140) + 'px';
     }
   }, [input]);
 
-  const handleSend = (textToSend) => {
-    const text = textToSend || input;
-    if (!text.trim() || isThinking) return;
+  // Close the top-bar menu on an outside click or the Escape key
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
-    const userMsgText = attachedFile
-      ? `[Attached: ${attachedFile.name}]\n${text.trim()}`
-      : text.trim();
-
-    setMessages((prev) => [...prev, { role: 'user', text: userMsgText }]);
-    if (!textToSend) setInput('');
-    setAttachedFile(null);
+  // Simulate AI reasoning delay, then add the AI response.
+  // Shared by handleSend and handleRegenerate.
+  const requestReply = (messageText) => {
     setIsThinking(true);
 
     setTimeout(() => {
-      const responseData = getMockResponse(text);
-      setMessages((prev) => [...prev, {
-        role: 'ai',
-        text: responseData.answer,
-        steps: responseData.steps,
-        citations: responseData.citations,
-      }]);
+      const response = getMockResponse(messageText);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: response.answer,
+          citations: response.citations,
+          steps: response.steps,
+        }
+      ]);
       setIsThinking(false);
-    }, 1100);
+    }, 1000);
+  };
+
+  const handleSend = (textToSend) => {
+    const messageText = typeof textToSend === 'string' ? textToSend : input;
+    if (!messageText.trim() && !attachedFile) return;
+
+    const userMessage = {
+      role: 'user',
+      text: messageText,
+      file: attachedFile ? attachedFile.name : null,
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInput('');
+    setAttachedFile(null);
+
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+
+    requestReply(messageText);
+  };
+
+  // Replace the last AI reply with a fresh one for the same question
+  // (the user message right before it).
+  const handleRegenerate = () => {
+    if (isThinking || messages.length < 3) return;
+    const lastUser = messages[messages.length - 2];
+    setMessages((prev) => prev.slice(0, -1)); // Remove the old AI reply
+    requestReply(lastUser.text);
   };
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
-    if (file) setAttachedFile(file);
+    if (file) {
+      setAttachedFile(file);
+    }
   };
 
   const handleMicToggle = () => {
-    if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
-      alert('Speech recognition is not supported in this browser. Try Chrome or Edge.');
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert('Voice recognition is not supported in this browser. Please use Chrome or Edge.');
       return;
     }
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
     const recognition = new SpeechRecognition();
     recognition.lang = 'en-IN';
+    recognition.interimResults = false;
 
     if (isRecording) {
+      recognition.stop();
       setIsRecording(false);
       return;
     }
@@ -122,199 +204,223 @@ export default function AskNyaya() {
     recognition.onend = () => setIsRecording(false);
   };
 
-  const isWelcome = messages.length === 1;
-
   const handleClearChat = () => {
     setMessages([{ role: 'ai', text: WELCOME_MESSAGE }]);
     setInput('');
     setAttachedFile(null);
   };
 
+  // isWelcome is true when only the welcome message exists (no conversation yet)
+  const isWelcome = messages.length === 1;
+
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] bg-slate-50/70 relative overflow-hidden">
-      {/* Background Subtle Gradient Blobs */}
-      <div className="absolute top-10 left-1/4 w-96 h-96 bg-primary-100/40 rounded-full blur-3xl pointer-events-none -translate-x-1/2" />
-      <div className="absolute bottom-10 right-1/4 w-96 h-96 bg-indigo-100/30 rounded-full blur-3xl pointer-events-none translate-x-1/2" />
+    <div className="nm-chat flex flex-col flex-1 min-h-0 bg-nm-bg font-nm text-nm-base text-nm-text relative overflow-hidden">
 
-      {/* Top Floating Mini Header */}
-      <div className="bg-white/80 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-2.5 flex items-center justify-between z-10">
-        <div className="flex items-center gap-2 max-w-3xl mx-auto w-full">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-xs font-semibold text-slate-700 tracking-tight">
-            Nyaya Mitra AI Legal Console
-          </span>
-          {/* <span className="hidden sm:inline-block text-[11px] text-slate-400 font-normal"> */}
-          {/* &bull; Grounded in BNS 2023 & IT Act 2000 */}
-          {/* </span> */}
+      {/* Slim Top Bar — brand on the left, minimal actions on the right */}
+      <header className="border-b border-nm-border bg-nm-bg z-20">
+        <div className="flex items-center justify-between h-12 px-nm-6">
+          <div className="flex items-center gap-nm-3">
+            <Scale className="nm-icon-md text-nm-accent" />
+            <span className="text-nm-sm font-semibold text-nm-text">Nyaya AI</span>
+          </div>
 
-          {!isWelcome && (
+          <div className="flex items-center gap-nm-1">
             <button
+              type="button"
               onClick={handleClearChat}
-              className="ml-auto flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200/70 px-2.5 py-1 rounded-lg transition-colors"
-              title="Reset conversation"
+              className="w-nm-control-sm h-nm-control-sm flex items-center justify-center rounded-nm-sm text-nm-muted hover:text-nm-text hover:bg-nm-subtle transition-colors duration-nm"
+              title="New chat"
+              aria-label="New chat"
             >
-              <RefreshCw size={13} />
-              <span className="hidden sm:inline">New Chat</span>
+              <SquarePen className="nm-icon-md" />
             </button>
-          )}
-        </div>
-      </div>
 
-      {/* Scrollable Conversation Area */}
-      <div className="flex-1 overflow-y-auto relative z-0">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6">
+            {/* Menu */}
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((open) => !open)}
+                className="w-nm-control-sm h-nm-control-sm flex items-center justify-center rounded-nm-sm text-nm-muted hover:text-nm-text hover:bg-nm-subtle transition-colors duration-nm"
+                title="Menu"
+                aria-label="Menu"
+                aria-expanded={menuOpen}
+              >
+                <Menu className="nm-icon-md" />
+              </button>
 
-          {/* Welcome / Empty State */}
-          {isWelcome && (
-            <div className="flex flex-col items-center justify-center pt-6 sm:pt-12 pb-8">
-              {/* Floating Emblem */}
-              <div className="relative mb-6">
-                <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-primary-700 via-primary to-indigo-600 text-white flex items-center justify-center shadow-xl shadow-primary-500/20 ring-4 ring-white">
-                  <Scale size={32} />
-                </div>
-                <div className="absolute -bottom-1 -right-1 bg-emerald-500 text-white p-1 rounded-full border-2 border-white shadow-xs">
-                  <Sparkles size={12} />
-                </div>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight text-center mb-2">
-                Ask Nyaya Mitra
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 text-center max-w-md mb-8 leading-relaxed">
-                Describe your cybercrime incident in plain words. Get instant statutory legal citations and a step-by-step action plan.
-              </p>
-
-              {/* Quick Category Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full max-w-2xl">
-                {CATEGORY_CARDS.map((cat, i) => {
-                  const Icon = cat.icon;
-                  return (
-                    <button
-                      key={i}
-                      onClick={() => handleSend(cat.prompt)}
-                      className="text-left p-4 rounded-2xl border border-slate-200/90 hover:border-primary-400 hover:shadow-lg hover:-translate-y-0.5 bg-white/90 backdrop-blur-sm transition-all duration-200 group relative overflow-hidden"
+              {menuOpen && (
+                <div className="absolute right-0 mt-nm-2 w-44 py-nm-2 bg-nm-surface border border-nm-border rounded-nm-md shadow-nm-pop z-30">
+                  {MENU_LINKS.map((link) => (
+                    <Link
+                      key={link.to}
+                      to={link.to}
+                      onClick={() => setMenuOpen(false)}
+                      className="block px-nm-6 py-nm-3 text-nm-sm text-nm-text-2 hover:bg-nm-subtle hover:text-nm-text transition-colors duration-nm"
                     >
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className={`p-2 rounded-xl border ${cat.bgColor}`}>
-                          <Icon size={18} />
-                        </div>
-                        <span className="text-xs font-bold text-slate-800 group-hover:text-primary transition-colors">
-                          {cat.title}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        {cat.desc}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Message Thread */}
-          {messages.map((msg, idx) => (
-            <ChatBubble key={idx} role={msg.role} message={msg} />
-          ))}
-
-          {/* Thinking Indicator */}
-          {isThinking && (
-            <div className="flex items-start gap-3 py-4 animate-fadeIn">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-primary-600 via-primary to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-md shadow-primary-500/20 ring-4 ring-primary-50">
-                <Bot size={21} />
-              </div>
-              <div className="flex items-center gap-3 pt-2 bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-xs">
-                <div className="flex items-center gap-1.5">
-                  <div className="w-2.5 h-2.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-primary-600 animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-indigo-600 animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                      {link.label}
+                    </Link>
+                  ))}
                 </div>
-                <span className="text-xs font-medium text-slate-600">Analyzing statutory provisions &amp; generating action plan...</span>
-              </div>
+              )}
             </div>
-          )}
-
-          <div ref={chatEndRef} />
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Bottom Input Bar — Glassmorphism pinned */}
-      <div className="border-t border-slate-200/80 bg-white/90 backdrop-blur-xl z-10">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-3.5">
+      {/* Upper area: empty state (logo, greeting, chips) or the conversation */}
+      {isWelcome ? (
+        <div key="empty" className="flex-[1_1_auto] min-h-0 overflow-y-auto flex flex-col px-nm-6">
+          <div className="mt-auto w-full max-w-nm-content mx-auto flex flex-col items-center text-center pt-nm-8 pb-nm-7">
+            <div className="w-nm-icon-btn h-nm-icon-btn rounded-nm-md bg-nm-accent-soft text-nm-accent flex items-center justify-center mb-nm-5">
+              <Scale className="nm-icon-md" />
+            </div>
+            <h1 className="text-nm-title font-semibold text-nm-text">
+              How can I help you today?
+            </h1>
+            <p className="text-nm-sm text-nm-muted mt-nm-2">
+              Describe what happened to get legal next steps.
+            </p>
 
-          {/* Attached File Preview */}
+            {/* Suggestion chips */}
+            <div className="flex flex-wrap justify-center gap-nm-3 mt-nm-7">
+              {CATEGORY_CARDS.map((cat) => (
+                <button
+                  key={cat.title}
+                  type="button"
+                  onClick={() => handleSend(cat.prompt)}
+                  className="h-nm-control-sm px-nm-6 rounded-full border border-nm-border bg-nm-surface text-nm-sm text-nm-text-2 whitespace-nowrap hover:bg-nm-subtle hover:text-nm-text transition-colors duration-nm"
+                >
+                  {cat.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div key="thread" ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
+          <div className="max-w-nm-content mx-auto px-nm-6 py-nm-8">
+
+            {/* Message Thread (the welcome message is replaced by the empty state) */}
+            {messages.slice(1).map((msg, idx, arr) => (
+              <ChatBubble
+                key={idx}
+                role={msg.role}
+                message={msg}
+                // Only the latest AI reply can be regenerated
+                onRegenerate={msg.role === 'ai' && idx === arr.length - 1 && !isThinking ? handleRegenerate : undefined}
+              />
+            ))}
+
+            {/* Typing Indicator — three softly pulsing dots */}
+            {isThinking && (
+              <div className="nm-rise flex items-start gap-nm-4 mb-nm-8">
+                <div className="w-nm-icon-box h-nm-icon-box rounded-nm-sm bg-nm-accent-soft text-nm-accent flex items-center justify-center shrink-0">
+                  <Bot className="nm-icon-sm" />
+                </div>
+                <div className="flex items-center gap-nm-2 h-nm-icon-box" role="status" aria-label="Nyaya AI is typing">
+                  <span className="nm-dot" />
+                  <span className="nm-dot" style={{ animationDelay: '160ms' }} />
+                  <span className="nm-dot" style={{ animationDelay: '320ms' }} />
+                </div>
+              </div>
+            )}
+
+          </div>
+        </div>
+      )}
+
+      {/* Input — centered under the chips on the empty state, pinned to the bottom once chatting */}
+      <div className={`z-10 px-nm-6 ${isWelcome ? 'pb-nm-6' : 'pt-nm-3 pb-nm-5 bg-nm-bg'}`}>
+        <div className="max-w-nm-content mx-auto">
+
+          {/* File Attachment Chip */}
           {attachedFile && (
-            <div className="mb-2.5 flex items-center gap-2 bg-primary-50/70 border border-primary-200 rounded-xl px-3.5 py-2 text-xs text-primary-900 shadow-2xs animate-fadeIn">
-              <FileText size={15} className="text-primary shrink-0" />
-              <span className="font-semibold truncate">{attachedFile.name}</span>
-              <span className="text-primary-600">({(attachedFile.size / 1024).toFixed(1)} KB)</span>
-              <button onClick={() => setAttachedFile(null)} className="ml-auto text-primary-400 hover:text-rose-600 transition-colors p-0.5">
-                <X size={15} />
+            <div className="mb-nm-3 flex items-center gap-nm-3 bg-nm-accent-soft border border-nm-border rounded-nm-md px-nm-5 py-nm-3 text-nm-xs text-nm-text">
+              <FileText className="nm-icon-sm text-nm-accent" />
+              <span className="font-medium truncate">{attachedFile.name}</span>
+              <button
+                onClick={() => setAttachedFile(null)}
+                className="ml-auto text-nm-muted hover:text-nm-danger transition-colors duration-nm"
+                title="Remove attachment"
+                aria-label="Remove attachment"
+              >
+                <X className="nm-icon-sm" />
               </button>
             </div>
           )}
 
-          {/* Input Container */}
-          <div className="relative flex items-end gap-2.5">
-            <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*,.pdf,.txt" className="hidden" />
+          {/* Composer — rounded container, thin border, soft shadow */}
+          <div className="flex items-end gap-nm-2 bg-nm-surface border border-nm-border-strong rounded-nm-xl shadow-nm-pop p-nm-3 focus-within:border-nm-accent focus-within:ring-2 focus-within:ring-nm-ring transition-colors duration-nm">
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+              accept="image/*,.pdf,.txt"
+              className="hidden"
+            />
 
-            <div className="flex-1 flex items-end bg-slate-50/90 border border-slate-300/80 focus-within:border-primary-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-primary-500/10 rounded-2xl px-4 py-3 transition-all shadow-inner min-h-[52px]">
-
-              {/* Attachment */}
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="p-1.5 text-slate-400 hover:text-primary transition-colors shrink-0 mb-0.5 rounded-lg hover:bg-slate-100"
-                title="Attach evidence screenshot or PDF"
-              >
-                <Paperclip size={19} />
-              </button>
-
-              {/* Textarea */}
-              <textarea
-                ref={textareaRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSend();
-                  }
-                }}
-                placeholder={isRecording ? "Listening to your voice..." : "Describe your cybercrime incident in detail..."}
-                rows={1}
-                disabled={isThinking}
-                className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none resize-none mx-2.5 py-0.5 max-h-40 leading-relaxed font-normal"
-              />
-
-              {/* Mic */}
-              <button
-                type="button"
-                onClick={handleMicToggle}
-                className={`p-1.5 rounded-xl transition-all shrink-0 mb-0.5 ${isRecording ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/30' : 'text-slate-400 hover:text-primary hover:bg-slate-100'}`}
-                title={isRecording ? "Stop recording" : "Voice input"}
-              >
-                <Mic size={19} />
-              </button>
-            </div>
-
-            {/* Send Button */}
+            {/* Attach Evidence */}
             <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-nm-control-sm h-nm-control-sm flex items-center justify-center text-nm-muted hover:text-nm-accent hover:bg-nm-subtle transition-colors duration-nm shrink-0 rounded-full"
+              title="Attach evidence (PDF/Screenshot)"
+              aria-label="Attach file"
+            >
+              <Paperclip className="nm-icon-md" />
+            </button>
+
+            {/* Auto-growing Textarea — Enter sends, Shift+Enter adds a line */}
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              placeholder={isRecording ? "Listening..." : "Ask Nyaya AI..."}
+              rows={1}
+              disabled={isThinking}
+              aria-label="Message"
+              className="flex-1 min-w-0 bg-transparent text-nm-base text-nm-text placeholder:text-nm-muted focus:outline-none resize-none py-nm-3 max-h-36"
+            />
+
+            {/* Mic Toggle */}
+            <button
+              type="button"
+              onClick={handleMicToggle}
+              className={`w-nm-control-sm h-nm-control-sm flex items-center justify-center rounded-full transition-colors duration-nm shrink-0 ${isRecording ? 'bg-nm-danger text-nm-on-accent animate-pulse' : 'text-nm-muted hover:text-nm-accent hover:bg-nm-subtle'}`}
+              title={isRecording ? "Stop recording" : "Voice input"}
+              aria-label={isRecording ? "Stop recording" : "Voice input"}
+            >
+              <Mic className="nm-icon-md" />
+            </button>
+
+            {/* Send Button — round, muted when there is nothing to send */}
+            <button
+              type="button"
               onClick={() => handleSend()}
               disabled={(!input.trim() && !attachedFile) || isThinking}
-              className="w-12 h-12 rounded-2xl bg-gradient-to-r from-primary-600 via-primary to-indigo-600 hover:from-primary hover:to-indigo-500 disabled:from-slate-200 disabled:to-slate-200 disabled:cursor-not-allowed text-white disabled:text-slate-400 flex items-center justify-center shrink-0 transition-all shadow-md shadow-primary-600/20 active:scale-95"
+              className="w-nm-control-sm h-nm-control-sm rounded-full bg-nm-accent hover:bg-nm-accent-hover disabled:bg-nm-subtle disabled:cursor-not-allowed text-nm-on-accent disabled:text-nm-muted flex items-center justify-center shrink-0 transition-colors duration-nm"
               title="Send message"
+              aria-label="Send message"
             >
-              <ArrowUp size={20} className="font-bold" />
+              <ArrowUp className="nm-icon-md" />
             </button>
           </div>
 
-          <div className="mt-2 text-[11px] text-slate-400 text-center flex items-center justify-center gap-1">
-            <span>Powered by Indian Statutory Legal Data &bull; Not a substitute for a lawyer</span>
-          </div>
+          <p className="mt-nm-3 text-nm-xs text-nm-muted text-center">
+            AI guidance only. Not a substitute for a lawyer.
+          </p>
 
         </div>
       </div>
+
+      {/* Equal spacer below the input so the empty state sits vertically centered */}
+      {isWelcome && <div className="flex-[1_1_0] min-h-0" />}
     </div>
   );
 }

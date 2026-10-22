@@ -113,6 +113,129 @@
   }
 }
 
+/*
+ * Ask Nyaya page design tokens.
+ * Scoped to .nm-chat (the page's root element) so the rest of the site keeps
+ * its own scale. Tailwind exposes these as nm-* utilities (tailwind.config.js).
+ */
+.nm-chat,
+.nm-library {
+  /* Font */
+  --nm-font: 'Inter', system-ui, sans-serif;
+
+  /* Colors: off-white canvas, soft gray borders, one green accent */
+  --nm-bg:            #FAFAF9;
+  --nm-surface:       #FFFFFF;
+  --nm-subtle:        #F4F4F2;
+  --nm-border:        #E7E5E4;
+  --nm-border-strong: #D6D3D1;
+  --nm-text:          #1C1917;
+  --nm-text-2:        #44403C;
+  --nm-muted:         #716A64;
+  --nm-accent:        #0F6E56;
+  --nm-accent-hover:  #0C5C47;
+  --nm-accent-soft:   #E8F4F1;
+  --nm-ring:          rgba(15, 110, 86, 0.18);
+  --nm-focus:         rgba(15, 110, 86, 0.55);
+  --nm-on-accent:     #FFFFFF;
+  --nm-danger:        #DC2626;
+  --nm-danger-soft:   #FEF2F2;
+
+  /* Font sizes (px, so they ignore the 17px root size) */
+  --nm-fs-xs:      12px;
+  --nm-fs-sm:      13px;
+  --nm-fs-base:    14px;
+  --nm-fs-title:   22px;
+
+  /* Spacing scale */
+  --nm-space-0: 2px;
+  --nm-space-1: 4px;
+  --nm-space-2: 6px;
+  --nm-space-3: 8px;
+  --nm-space-4: 10px;
+  --nm-space-5: 12px;
+  --nm-space-6: 16px;
+  --nm-space-7: 20px;
+  --nm-space-8: 24px;
+
+  /* Radius */
+  --nm-radius-sm: 8px;
+  --nm-radius-md: 10px;
+  --nm-radius-lg: 12px;
+  --nm-radius-xl: 20px;
+
+  /* Sizes */
+  --nm-control-sm: 36px;  /* secondary buttons */
+  --nm-icon-box:   28px;
+  --nm-icon-btn:   32px;
+  --nm-content:    740px; /* centered content column */
+  --nm-wide:       960px; /* wider column for card grids */
+
+  /* Icons */
+  --nm-icon-sm: 16px;
+  --nm-icon-md: 18px;
+
+  /* Motion */
+  --nm-dur: 160ms;
+
+  --nm-shadow-pop: 0 8px 24px rgba(28, 25, 23, 0.08), 0 1px 3px rgba(28, 25, 23, 0.06);
+}
+
+.nm-chat .nm-icon-sm { width: var(--nm-icon-sm); height: var(--nm-icon-sm); flex-shrink: 0; }
+.nm-chat .nm-icon-md { width: var(--nm-icon-md); height: var(--nm-icon-md); flex-shrink: 0; }
+
+/* Message appearance: soft rise + fade */
+@keyframes nm-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.nm-chat .nm-rise { animation: nm-rise 200ms ease-out both; }
+
+/* Typing indicator: three softly pulsing dots */
+@keyframes nm-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); }
+  40%           { opacity: 1;    transform: scale(1); }
+}
+.nm-chat .nm-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--nm-muted);
+  animation: nm-dot 1.2s ease-in-out infinite;
+}
+
+/* Small muted icon buttons under AI replies */
+.nm-chat .nm-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--nm-icon-btn);
+  height: var(--nm-icon-btn);
+  border-radius: var(--nm-radius-sm);
+  color: var(--nm-muted);
+  transition: color var(--nm-dur), background-color var(--nm-dur);
+}
+.nm-chat .nm-action-btn:hover { color: var(--nm-text); background: var(--nm-subtle); }
+
+/* Reply actions appear on hover/focus where hover exists; always visible on touch */
+.nm-chat .nm-actions { transition: opacity var(--nm-dur); }
+@media (hover: hover) {
+  .nm-chat .nm-actions { opacity: 0; }
+  .nm-chat .nm-msg:hover .nm-actions,
+  .nm-chat .nm-actions:focus-within { opacity: 1; }
+}
+
+/* Soft but visible keyboard focus for buttons and links (the composer shows its own ring) */
+.nm-chat :is(button, a):focus-visible {
+  outline: 2px solid var(--nm-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nm-chat .nm-rise, .nm-chat .nm-dot { animation: none; }
+  .nm-chat .nm-dot { opacity: 0.6; }
+}
+
 /* Smooth scroll */
 html {
   scroll-behavior: smooth;

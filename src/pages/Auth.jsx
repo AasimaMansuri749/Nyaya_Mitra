@@ -1,3 +1,44 @@
+/**
+ * Auth.jsx — Login & Registration Page
+ *
+ * This single component handles both Sign In and Registration in one page.
+ * It uses a tab switcher to toggle between the two forms.
+ *
+ * Props:
+ *   defaultTab — 'login' (default) | 'register'
+ *              Sets which tab is active when the page first loads.
+ *              This is passed from App.jsx based on the URL:
+ *                /login    → defaultTab="login"
+ *                /register → defaultTab="register"
+ *
+ * Key State groups:
+ *   activeTab           — which tab is currently visible ('login' | 'register')
+ *   loginIdentifier /
+ *   loginPassword       — Login form field values
+ *   regName / regEmail /
+ *   regPhone / regPassword /
+ *   regConfirmPassword  — Registration form field values
+ *   errors              — object mapping field names to validation error strings
+ *   authError           — server-level error (e.g. wrong password)
+ *   authSuccess         — success message shown before redirect
+ *   isSubmitting        — true while form is being processed (disables button)
+ *   showForgotModal     — controls whether the "Forgot Password" modal is visible
+ *
+ * Validation:
+ *   Both forms validate locally (client-side) before calling AuthContext functions.
+ *   Errors are collected into a newErrors object; if it has any keys, submission stops.
+ *
+ * Flow (Login):
+ *   1. User fills email + password → clicks Sign In
+ *   2. handleLoginSubmit validates fields
+ *   3. Calls login() from AuthContext → if successful, redirects to /ask
+ *
+ * Flow (Register):
+ *   1. User fills all fields → clicks Create Free Account
+ *   2. handleRegisterSubmit validates all fields
+ *   3. Calls register() from AuthContext → if successful, redirects to /ask
+ */
+
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import {
@@ -18,60 +59,75 @@ import {
 import { useAuth } from '../context/AuthContext';
 
 export default function Auth({ defaultTab = 'login' }) {
+  // Get auth functions and navigate helper
   const { login, register, isAuthenticated, user } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const navigate  = useNavigate();
+  const location  = useLocation();
 
-  // Pick tab from prop or query param ?tab=...
+  // Read the optional ?tab=login or ?tab=register query parameter from the URL
   const queryTab = new URLSearchParams(location.search).get('tab');
+
+  // activeTab controls which form (login / register) is shown
   const [activeTab, setActiveTab] = useState(queryTab || defaultTab || 'login');
 
-  // If already authenticated, allow redirect or show logged in banner
+  // Sync tab if the user navigates directly to ?tab=register etc.
   useEffect(() => {
     if (queryTab && (queryTab === 'login' || queryTab === 'register')) {
       setActiveTab(queryTab);
     }
   }, [queryTab]);
 
-  // Login form fields
-  const [loginIdentifier, setLoginIdentifier] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(true);
-  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  // ── Login form state ──
+  const [loginIdentifier,    setLoginIdentifier]    = useState(''); // email or phone
+  const [loginPassword,      setLoginPassword]      = useState('');
+  const [rememberMe,         setRememberMe]         = useState(true);
+  const [showLoginPassword,  setShowLoginPassword]  = useState(false); // toggle password visibility
 
-  // Register form fields
-  const [regName, setRegName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regPhone, setRegPhone] = useState('');
-  const [regPassword, setRegPassword] = useState('');
+  // ── Registration form state ──
+  const [regName,            setRegName]            = useState('');
+  const [regEmail,           setRegEmail]           = useState('');
+  const [regPhone,           setRegPhone]           = useState('');
+  const [regPassword,        setRegPassword]        = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
-  const [showRegPassword, setShowRegPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [showRegPassword,    setShowRegPassword]    = useState(false);
+  const [showConfirmPassword,setShowConfirmPassword]= useState(false);
+  const [agreeTerms,         setAgreeTerms]         = useState(false);
 
-  // Status & modal states
-  const [errors, setErrors] = useState({});
-  const [authError, setAuthError] = useState('');
-  const [authSuccess, setAuthSuccess] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showForgotModal, setShowForgotModal] = useState(false);
-  const [forgotInput, setForgotInput] = useState('');
-  const [forgotSubmitted, setForgotSubmitted] = useState(false);
+  // ── Shared UI state ──
+  const [errors,          setErrors]          = useState({});  // field-level validation errors
+  const [authError,       setAuthError]       = useState('');  // API-level error message
+  const [authSuccess,     setAuthSuccess]     = useState('');  // success message before redirect
+  const [isSubmitting,    setIsSubmitting]    = useState(false); // disables the submit button
+  const [showForgotModal, setShowForgotModal] = useState(false); // forgot-password modal
+  const [forgotInput,     setForgotInput]     = useState('');  // email/phone entered in modal
+  const [forgotSubmitted, setForgotSubmitted] = useState(false); // shows the "check your email" message
 
-  // Password strength calculation
+  /**
+   * getPasswordStrength(password) — Scores the password from 0–3.
+   *
+   * Checks:
+   *   +1 if at least 8 characters
+   *   +1 if contains an uppercase letter
+   *   +1 if contains a number
+   *   +1 if contains a special character
+   *
+   * Returns an object: { score, label, color }
+   * where score 1 = Weak, 2 = Moderate, 3 = Strong
+   */
   function getPasswordStrength(password) {
     if (!password) return { score: 0, label: 'None', color: 'bg-neutral-border' };
     let score = 0;
-    if (password.length >= 8) score++;
-    if (/[A-Z]/.test(password)) score++;
-    if (/[0-9]/.test(password)) score++;
-    if (/[^A-Za-z0-9]/.test(password)) score++;
+    if (password.length >= 8)        score++; // At least 8 chars
+    if (/[A-Z]/.test(password))      score++; // Has uppercase
+    if (/[0-9]/.test(password))      score++; // Has a digit
+    if (/[^A-Za-z0-9]/.test(password)) score++; // Has special char
 
-    if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-danger' };
+    if (score <= 1) return { score: 1, label: 'Weak',     color: 'bg-danger' };
     if (score <= 3) return { score: 2, label: 'Moderate', color: 'bg-accent' };
-    return { score: 3, label: 'Strong', color: 'bg-primary' };
+    return             { score: 3, label: 'Strong',   color: 'bg-primary' };
   }
 
+  // Recalculate password strength whenever the password field changes
   const passwordStrength = getPasswordStrength(regPassword);
 
   // Form handlers
@@ -97,9 +153,7 @@ export default function Auth({ defaultTab = 'login' }) {
     setIsSubmitting(true);
 
     try {
-      // Simulate quick network latency
-      await new Promise((r) => setTimeout(r, 400));
-      const signedInUser = login(loginIdentifier, loginPassword);
+      const signedInUser = await login(loginIdentifier, loginPassword);
       setAuthSuccess(`Welcome back, ${signedInUser.name}!`);
       setTimeout(() => {
         navigate('/ask');
@@ -146,8 +200,7 @@ export default function Auth({ defaultTab = 'login' }) {
     setIsSubmitting(true);
 
     try {
-      await new Promise((r) => setTimeout(r, 450));
-      const registeredUser = register({
+      const registeredUser = await register({
         name: regName,
         email: regEmail,
         phone: regPhone,

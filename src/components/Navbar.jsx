@@ -1,34 +1,92 @@
+/**
+ * Navbar.jsx — Top Navigation Bar
+ *
+ * This is the persistent header that appears on every page.
+ * It includes:
+ *   - An emergency helpline strip at the very top
+ *   - The app logo (links to home)
+ *   - Desktop navigation links (hidden on small screens)
+ *   - A user auth section: shows Sign In button OR user avatar + dropdown
+ *   - A hamburger menu button for mobile screens
+ *   - A slide-down mobile menu (shown when the hamburger is clicked)
+ *
+ * State used:
+ *   open        — whether the mobile menu is visible
+ *   userMenuOpen— whether the user avatar dropdown is open
+ *
+ * Key concepts:
+ *   useRef     — keeps a reference to a DOM element (for "click outside" detection)
+ *   useEffect  — runs code when the component mounts / updates
+ *   useAuth    — our custom hook that returns the current user & auth functions
+ *   useNavigate— lets us programmatically navigate to a different page
+ */
+
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Scale, Menu, X, Phone, User, LogOut, ChevronDown, ShieldCheck } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext'; // Custom hook — provides user & auth functions
 
+/**
+ * NAV_LINKS — The list of pages shown in the navigation bar.
+ * Each entry has:
+ *   to    — the URL path (used by React Router)
+ *   label — the text displayed in the nav
+ *
+ * Defined outside the component so it is not re-created on every render.
+ */
 const NAV_LINKS = [
-  { to: '/', label: 'Home' },
-  { to: '/ask', label: 'Ask Nyaya Mitra' },
-  { to: '/library', label: 'Legal Library' },
-  { to: '/helplines', label: 'Helplines' },
-  { to: '/about', label: 'About' },
+  { to: '/',         label: 'Home' },
+  { to: '/ask',      label: 'Ask Nyaya Mitra' },
+  { to: '/library',  label: 'Legal Library' },
+  { to: '/helplines',label: 'Helplines' },
+  { to: '/about',    label: 'About' },
 ];
 
 export default function Navbar() {
+  // Destructure values from AuthContext:
+  //   user           — the logged-in user object (null if not logged in)
+  //   isAuthenticated— true if a user is logged in
+  //   logout         — function to sign the user out
   const { user, isAuthenticated, logout } = useAuth();
+
+  // useNavigate lets us redirect the user to another page in code
   const navigate = useNavigate();
+
+  // open        — controls whether the mobile hamburger menu is shown
   const [open, setOpen] = useState(false);
+
+  // userMenuOpen— controls whether the desktop user avatar dropdown is visible
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  // dropdownRef — a reference to the dropdown DOM node so we can detect
+  //              clicks that happen OUTSIDE of it and close the menu
   const dropdownRef = useRef(null);
 
-  // Close dropdown on outside click
+  /**
+   * useEffect with "click outside" logic:
+   * - Adds a global mousedown listener when the component mounts.
+   * - If the user clicks anywhere outside the dropdown div, it closes it.
+   * - Returns a cleanup function to remove the listener when the component unmounts.
+   *   (This prevents memory leaks.)
+   */
   useEffect(() => {
     function handleClickOutside(e) {
+      // dropdownRef.current.contains(e.target) checks if the click was INSIDE the dropdown
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setUserMenuOpen(false);
+        setUserMenuOpen(false); // Close the dropdown
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
+    // Cleanup: remove the listener when this component is removed from the page
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, []); // Empty dependency array — runs once on mount
 
+  /**
+   * handleLogout — signs out the current user:
+   *   1. Calls logout() from AuthContext (clears user from localStorage)
+   *   2. Closes the user dropdown menu
+   *   3. Redirects to the home page
+   */
   const handleLogout = () => {
     logout();
     setUserMenuOpen(false);

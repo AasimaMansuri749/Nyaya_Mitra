@@ -1,3 +1,20 @@
+/**
+ * About.jsx — About Page
+ *
+ * Provides full context about the Nyaya Mitra project to users:
+ *   - Mission & vision
+ *   - Four core pillars (values/features)
+ *   - The Indian statutory laws that power the AI responses
+ *   - Technical architecture
+ *   - FAQs
+ *   - A legal disclaimer
+ *   - A final CTA (call-to-action) section
+ *
+ * This is a purely static page — no state, no side effects, no API calls.
+ * All data is defined at the top level in the CORE_PILLARS, LEGAL_FRAMEWORK,
+ * and FAQS arrays to keep the JSX clean and easy to update.
+ */
+
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -18,6 +35,11 @@ import {
 } from 'lucide-react';
 import Button from '../components/Button';
 import Card from '../components/Card';
+
+/**
+ * CORE_PILLARS — Data for the "Core Pillars of Nyaya Mitra" section.
+ * Each pillar represents a guiding principle/feature of the app.
+ */
 
 const CORE_PILLARS = [
   {
@@ -46,6 +68,11 @@ const CORE_PILLARS = [
   },
 ];
 
+/**
+ * LEGAL_FRAMEWORK — Data for the "Statutory Laws Covered" section.
+ * An array of law-act objects, each containing an array of specific sections.
+ * This mirrors the structure of legalData.js but is embedded here for the About page.
+ */
 const LEGAL_FRAMEWORK = [
   {
     title: 'Bharatiya Nyaya Sanhita (BNS) 2023',
@@ -67,6 +94,12 @@ const LEGAL_FRAMEWORK = [
   },
 ];
 
+/**
+ * FAQS — Frequently asked questions displayed in the FAQ accordion section.
+ * Each entry has:
+ *   q — the question text
+ *   a — the answer text
+ */
 const FAQS = [
   {
     q: 'Is Nyay Mitra a substitute for a lawyer or legal counsel?',

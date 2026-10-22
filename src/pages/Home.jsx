@@ -1,5 +1,20 @@
+/**
+ * Home.jsx — Landing / Home Page
+ *
+ * This is the first page users see when they visit the app.
+ * It is divided into five visual sections:
+ *   1. Hero banner — main headline, CTA button, helpline number
+ *   2. Features section — three cards explaining what Nyaya Mitra does
+ *   3. "How it works" section — 3-step numbered flow
+ *   4. Fraud categories section — clickable cards for common fraud types
+ *   5. Bottom CTA banner — final call-to-action with two buttons
+ *
+ * No state or side effects are used here — it is a "pure" presentational page.
+ * All data is defined in the FEATURES, HOW_STEPS, and inline arrays below.
+ */
+
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router-dom'; // Link navigates without a full page reload
 import {
   MessageSquare,
   BookOpen,
@@ -7,10 +22,18 @@ import {
   Phone,
   ArrowRight,
   ShieldCheck,
-} from 'lucide-react';
-import Button from '../components/Button';
-import Card from '../components/Card';
+} from 'lucide-react'; // Icon library — each import is a React SVG icon component
+import Button from '../components/Button'; // Our reusable styled button
+import Card from '../components/Card';     // Our reusable card wrapper
 
+/**
+ * FEATURES — Data for the "How Nyaya Mitra helps you" section.
+ * Each entry describes one feature card shown in the 3-column grid.
+ *   icon  — a lucide-react component (used as a JSX element below)
+ *   title — the card heading
+ *   desc  — the card body text
+ *   color — Tailwind utility classes for the icon background and text colour
+ */
 const FEATURES = [
   {
     icon: ShieldCheck,
@@ -32,6 +55,10 @@ const FEATURES = [
   },
 ];
 
+/**
+ * HOW_STEPS — Data for the "How it works" numbered step section.
+ * Each entry has a step number, title, and description.
+ */
 const HOW_STEPS = [
   {
     step: '1',

@@ -1,6 +1,26 @@
+/**
+ * legalData.js — Mock Legal Knowledge Database
+ *
+ * This file acts like a read-only database of legal entries.
+ * In a production app this data would come from a real database (e.g. PostgreSQL)
+ * via the FastAPI backend.
+ *
+ * Each entry in legalEntries represents one specific law section and how it
+ * applies to a type of cybercrime.
+ *
+ * Fields in each entry:
+ *   id         — unique numeric ID
+ *   subtype    — the specific fraud type (used for display in the Legal Library)
+ *   category   — broad category (used for filtering)
+ *   section    — the law section code (e.g. "Section 66C")
+ *   act        — the name of the act (e.g. "IT Act 2000")
+ *   description— plain-English explanation of the section
+ *   severity   — 'High' | 'Medium' | 'Low'
+ *   punishment — the legal penalty
+ */
+
 // Mock legal knowledge entries — mirrors a Knowledge_Entries DB table
 // id, subtype, category, section, act, description, severity
-
 export const legalEntries = [
   {
     id: 1,
@@ -114,6 +134,10 @@ export const legalEntries = [
   },
 ];
 
+/**
+ * categories — The list of filter options for the Legal Library page.
+ * 'All Categories' is the default (shows all entries).
+ */
 export const categories = [
   'All Categories',
   'Banking Fraud',
@@ -124,9 +148,14 @@ export const categories = [
   'Hacking',
 ];
 
+/**
+ * fraudSubtypes — Maps each broad category to its specific sub-types.
+ * This is used to build dropdown filter menus on the Legal Library page.
+ * Keys are category names; values are arrays of sub-type strings.
+ */
 export const fraudSubtypes = {
-  'Banking Fraud': ['OTP Fraud', 'Card Cloning', 'KYC Update Scam', 'Fake Customer Care'],
-  'UPI / Payment Fraud': ['Fake QR Code', 'Collect Request Scam', 'Prize / Lottery Scam', 'Advance Fee Scam'],
-  'Loan / Credit Fraud': ['Fake Loan App', 'Loan Processing Fee Scam', 'Credit Card Activation Fraud'],
+  'Banking Fraud':        ['OTP Fraud', 'Card Cloning', 'KYC Update Scam', 'Fake Customer Care'],
+  'UPI / Payment Fraud':  ['Fake QR Code', 'Collect Request Scam', 'Prize / Lottery Scam', 'Advance Fee Scam'],
+  'Loan / Credit Fraud':  ['Fake Loan App', 'Loan Processing Fee Scam', 'Credit Card Activation Fraud'],
   'Job / Investment Fraud': ['Work from Home Fraud', 'Task-Based Fraud', 'Fake Trading App', 'Ponzi / Multi-level Marketing'],
 };

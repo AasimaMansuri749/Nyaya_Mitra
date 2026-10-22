@@ -1,24 +1,33 @@
+/**
+ * AuthContext.jsx — Global Authentication State with FastAPI + MySQL Backend
+ *
+ * This file provides authentication context across the entire application:
+ *   user           — currently logged-in user object (or null)
+ *   token          — JWT authentication token (or null)
+ *   isAuthenticated— boolean: true if user is logged in
+ *   login()        — calls FastAPI /api/auth/login, stores JWT and user profile
+ *   register()     — calls FastAPI /api/auth/register, stores JWT and user profile
+ *   demoLogin()    — signs in using the pre-seeded MySQL demo account
+ *   logout()       — invalidates session and clears stored JWT / user state
+ */
+
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { apiLogin, apiRegister, apiGetMe, apiLogout } from '../services/authService';
 
 const AuthContext = createContext(null);
 
 const STORAGE_KEY = 'nyaya_mitra_user';
-const USERS_REGISTRY_KEY = 'nyaya_mitra_users_registry';
-
-// Default mock accounts
-const DEFAULT_ACCOUNTS = [
-  {
-    id: 'usr_demo_1',
-    name: 'Aakash Sharma',
-    email: 'demo@nyayamitra.in',
-    phone: '+91 98765 43210',
-    password: 'Password123',
-    createdAt: '2026-01-15T10:00:00.000Z',
-    role: 'Citizen User'
-  }
-];
+const TOKEN_KEY   = 'nyaya_mitra_token';
 
 export function AuthProvider({ children }) {
+  const [token, setToken] = useState(() => {
+    try {
+      return localStorage.getItem(TOKEN_KEY) || null;
+    } catch {
+      return null;
+    }
+  });
+
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -28,119 +37,114 @@ export function AuthProvider({ children }) {
     }
   });
 
-  // Ensure registry has default account
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Validate existing token with backend on initial load
   useEffect(() => {
-    try {
-      const existing = localStorage.getItem(USERS_REGISTRY_KEY);
-      if (!existing) {
-        localStorage.setItem(USERS_REGISTRY_KEY, JSON.stringify(DEFAULT_ACCOUNTS));
+    let isMounted = true;
+
+    async function verifyToken() {
+      const savedToken = localStorage.getItem(TOKEN_KEY);
+      if (!savedToken) {
+        if (isMounted) setIsLoading(false);
+        return;
       }
-    } catch (e) {
-      console.warn('Storage access warning:', e);
+
+      try {
+        const freshUser = await apiGetMe(savedToken);
+        if (isMounted && freshUser) {
+          setUser(freshUser);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(freshUser));
+        }
+      } catch (err) {
+        console.warn('Existing session invalid or expired:', err.message);
+        if (isMounted) {
+          setUser(null);
+          setToken(null);
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(TOKEN_KEY);
+        }
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
     }
+
+    verifyToken();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  function getRegisteredUsers() {
-    try {
-      const data = localStorage.getItem(USERS_REGISTRY_KEY);
-      return data ? JSON.parse(data) : DEFAULT_ACCOUNTS;
-    } catch {
-      return DEFAULT_ACCOUNTS;
-    }
-  }
-
-  function saveRegisteredUsers(users) {
-    try {
-      localStorage.setItem(USERS_REGISTRY_KEY, JSON.stringify(users));
-    } catch (e) {
-      console.warn('Could not save user registry:', e);
-    }
-  }
-
-  function login(emailOrPhone, password) {
-    const trimmedInput = emailOrPhone.trim().toLowerCase();
-    const cleanPhone = emailOrPhone.replace(/\D/g, '');
-    const users = getRegisteredUsers();
-
-    const matched = users.find(u => {
-      const uEmail = u.email?.toLowerCase();
-      const uPhone = (u.phone || '').replace(/\D/g, '');
-      const identifierMatches = uEmail === trimmedInput || (cleanPhone.length >= 10 && uPhone.includes(cleanPhone));
-      return identifierMatches && u.password === password;
+  /**
+   * login(emailOrPhone, password) — Authenticates against FastAPI & MySQL
+   */
+  async function login(emailOrPhone, password) {
+    const data = await apiLogin({
+      identifier: emailOrPhone,
+      password,
     });
 
-    if (!matched) {
-      // Check if user exists but bad password
-      const userExists = users.some(u => {
-        const uEmail = u.email?.toLowerCase();
-        const uPhone = (u.phone || '').replace(/\D/g, '');
-        return uEmail === trimmedInput || (cleanPhone.length >= 10 && uPhone.includes(cleanPhone));
-      });
+    const authToken = data.access_token;
+    const authUser = data.user;
 
-      if (userExists) {
-        throw new Error('Incorrect password. Please verify and try again.');
-      }
-      throw new Error('No account found with this email or mobile number.');
-    }
+    setToken(authToken);
+    setUser(authUser);
+    localStorage.setItem(TOKEN_KEY, authToken);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(authUser));
 
-    // Omit sensitive password from active user session
-    const { password: _, ...safeUser } = matched;
-    setUser(safeUser);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(safeUser));
-    return safeUser;
+    return authUser;
   }
 
-  function register({ name, email, phone, password }) {
-    const trimmedEmail = email.trim().toLowerCase();
-    const cleanPhone = phone.replace(/\D/g, '');
-    const users = getRegisteredUsers();
-
-    const alreadyExists = users.some(u => 
-      u.email.toLowerCase() === trimmedEmail ||
-      (cleanPhone.length >= 10 && (u.phone || '').replace(/\D/g, '').includes(cleanPhone))
-    );
-
-    if (alreadyExists) {
-      throw new Error('An account with this email or mobile number is already registered.');
-    }
-
-    const newUser = {
-      id: 'usr_' + Date.now(),
-      name: name.trim(),
-      email: trimmedEmail,
-      phone: phone.trim(),
+  /**
+   * register({ name, email, phone, password }) — Registers new user into MySQL
+   */
+  async function register({ name, email, phone, password }) {
+    const data = await apiRegister({
+      name,
+      email,
+      phone,
       password,
-      createdAt: new Date().toISOString(),
-      role: 'Citizen User'
-    };
+    });
 
-    const updated = [...users, newUser];
-    saveRegisteredUsers(updated);
+    const authToken = data.access_token;
+    const authUser = data.user;
 
-    const { password: _, ...safeUser } = newUser;
-    setUser(safeUser);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(safeUser));
-    return safeUser;
+    setToken(authToken);
+    setUser(authUser);
+    localStorage.setItem(TOKEN_KEY, authToken);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(authUser));
+
+    return authUser;
   }
 
-  function demoLogin() {
-    const demo = DEFAULT_ACCOUNTS[0];
-    const { password: _, ...safeUser } = demo;
-    setUser(safeUser);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(safeUser));
-    return safeUser;
+  /**
+   * demoLogin() — Quickly sign in using the seeded MySQL demo account
+   */
+  async function demoLogin() {
+    return login('demo@nyayamitra.in', 'Password123');
   }
 
-  function logout() {
+  /**
+   * logout() — Sign the current user out
+   */
+  async function logout() {
+    if (token) {
+      await apiLogout(token);
+    }
     setUser(null);
+    setToken(null);
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(TOKEN_KEY);
   }
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        token,
         isAuthenticated: !!user,
+        isLoading,
         login,
         register,
         demoLogin,
