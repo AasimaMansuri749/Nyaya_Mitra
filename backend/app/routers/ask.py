@@ -10,9 +10,12 @@ import queue
 import threading
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+
+from ..auth import get_current_user
+from ..models import User
 
 router = APIRouter(prefix="/api", tags=["Ask Nyaya (RAG)"])
 
@@ -129,7 +132,8 @@ def _answer(req: AskRequest, on_event=None):
 
 
 @router.post("/ask", response_model=AskResponse)
-def ask(req: AskRequest):
+def ask(req: AskRequest, _user: User = Depends(get_current_user)):
+    # Registered users only: get_current_user answers 401 without a valid sign-in token.
     # Plain `def` on purpose: FastAPI runs it in a worker thread, so the slow
     # CPU-bound model call does not freeze other requests (e.g. login).
     return _answer(req)
@@ -140,8 +144,8 @@ def _sse(event, data):
 
 
 @router.post("/ask/stream")
-def ask_stream(req: AskRequest):
-    """Same answer as /ask, sent as Server-Sent Events so the page can show progress while the model works:
+def ask_stream(req: AskRequest, _user: User = Depends(get_current_user)):
+    """Same answer as /ask (registered users only), sent as Server-Sent Events so the page can show progress while the model works:
         event: step    data: {"step": "search", "detail": "..."}      (zero or more)
         event: result  data: <the AskResponse JSON>                    (or)  event: error  data: {"detail": "..."}
     """

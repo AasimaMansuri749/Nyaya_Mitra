@@ -19,6 +19,8 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext'; // Provides login/logout state to all children
 import Navbar from './components/Navbar';             // Top navigation bar (shown on every page)
 import Footer from './components/Footer';             // Bottom footer (hidden on the /ask chat page)
+import ProtectedRoute from './components/ProtectedRoute'; // Sends visitors who are not signed in to /login
+import AuthGate from './components/AuthGate';             // "Please sign in" popup when a signed-out visitor clicks a protected link
 
 // Page-level components — each one represents a full page/screen
 import Home from './pages/Home';
@@ -53,15 +55,19 @@ function Layout() {
       {/* Top navigation bar — always visible */}
       <Navbar />
 
+      {/* Popup that asks a signed-out visitor to sign in (stays on the current page) */}
+      <AuthGate />
+
       {/* Main content area — grows to fill remaining space (flex-1) */}
       <main className={`flex-1 ${hideFooter ? 'min-h-0 flex flex-col' : ''}`}>
         {/* Routes renders only the first <Route> whose path matches the URL */}
         <Routes>
           <Route path="/"          element={<Home />} />
-          <Route path="/ask"       element={<AskNyaya />} />
+          {/* The chat, the Legal Library and the Helplines are for registered users only */}
+          <Route path="/ask"       element={<ProtectedRoute><AskNyaya /></ProtectedRoute>} />
           <Route path="/plan"      element={<ActionPlan />} />
-          <Route path="/library"   element={<LegalLibrary />} />
-          <Route path="/helplines" element={<Helplines />} />
+          <Route path="/library"   element={<ProtectedRoute><LegalLibrary /></ProtectedRoute>} />
+          <Route path="/helplines" element={<ProtectedRoute><Helplines /></ProtectedRoute>} />
           <Route path="/about"     element={<About />} />
           {/* Both /login and /register use the same Auth component;  */}
           {/* defaultTab tells it which tab to open first */}

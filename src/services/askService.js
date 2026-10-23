@@ -42,7 +42,8 @@ async function readEvents(response, onEvent) {
 
 // history: earlier chat turns [{ role: 'user' | 'assistant', text }] so the agent remembers the situation.
 // onStep(detail): called with a short progress message while the agent works ("Reading your situation", ...).
-export async function askNyaya(message, category = null, history = [], onStep = () => {}) {
+// token: the sign-in token from AuthContext. The server only answers registered users.
+export async function askNyaya(message, category = null, history = [], onStep = () => {}, token = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
@@ -51,7 +52,7 @@ export async function askNyaya(message, category = null, history = [], onStep = 
     try {
       response = await fetch(`${API_BASE_URL}/api/ask/stream`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ message, category, history }),
         signal: controller.signal,
       });
@@ -61,6 +62,13 @@ export async function askNyaya(message, category = null, history = [], onStep = 
           ? 'The answer took too long. Please try again.'
           : 'Cannot reach the Nyaya Mitra server. Please check that the backend is running.'
       );
+    }
+
+    if (response.status === 401) {
+      // The sign-in expired or is missing: the chat page signs the user out and sends them to /login.
+      const err = new Error('Your session has expired. Please sign in again.');
+      err.status = 401;
+      throw err;
     }
 
     if (!response.ok) {

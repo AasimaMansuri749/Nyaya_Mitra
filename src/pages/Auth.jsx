@@ -61,8 +61,12 @@ import { useAuth } from '../context/AuthContext';
 export default function Auth({ defaultTab = 'login' }) {
   // Get auth functions and navigate helper
   const { login, register, isAuthenticated, user } = useAuth();
-  const navigate  = useNavigate();
-  const location  = useLocation();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // ProtectedRoute sends visitors here with the page they wanted; after signing in we take them back to it.
+  const redirectTo = location.state?.from?.pathname || '/';
+  const cameFromProtectedPage = !!location.state?.from;
 
   // Read the optional ?tab=login or ?tab=register query parameter from the URL
   const queryTab = new URLSearchParams(location.search).get('tab');
@@ -156,7 +160,7 @@ export default function Auth({ defaultTab = 'login' }) {
       const signedInUser = await login(loginIdentifier, loginPassword);
       setAuthSuccess(`Welcome back, ${signedInUser.name}!`);
       setTimeout(() => {
-        navigate('/ask');
+        navigate(redirectTo, { replace: true });
       }, 700);
     } catch (err) {
       setAuthError(err.message || 'Failed to sign in. Please verify your details.');
@@ -209,7 +213,7 @@ export default function Auth({ defaultTab = 'login' }) {
 
       setAuthSuccess(`Account created successfully! Welcome, ${registeredUser.name}.`);
       setTimeout(() => {
-        navigate('/ask');
+        navigate(redirectTo, { replace: true });
       }, 800);
     } catch (err) {
       setAuthError(err.message || 'Registration failed. Please try again.');
@@ -293,6 +297,13 @@ export default function Auth({ defaultTab = 'login' }) {
             <CheckCircle2 size={18} className="flex-shrink-0 mt-0.5 text-primary" />
             <span className="font-medium">{authSuccess}</span>
           </div>
+        )}
+
+        {/* Shown when a signed-out visitor tried to open the chat, the library or the helplines */}
+        {cameFromProtectedPage && !authSuccess && (
+          <p className="mb-5 p-3.5 rounded-xl bg-neutral-bg border border-neutral-border text-sm text-neutral-body">
+            Please sign in or create a free account to use Ask Nyaya, the Legal Library and the Helplines.
+          </p>
         )}
 
         {/* LOGIN FORM */}

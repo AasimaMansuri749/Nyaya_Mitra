@@ -30,6 +30,7 @@ import {
   Bot, Paperclip, Mic, ArrowUp, X, FileText, Scale, SquarePen, Menu
 } from 'lucide-react';
 import { askNyaya } from '../services/askService';
+import { useAuth } from '../context/AuthContext';
 import ChatBubble from '../components/ChatBubble';
 
 /**
@@ -66,6 +67,7 @@ const MENU_LINKS = [
 const WELCOME_MESSAGE = "Namaste! I am Nyaya Mitra, your AI legal guide for cybercrime incidents. Describe what happened in plain terms, and I'll generate the relevant statutory legal provisions and immediate action protocol.";
 
 export default function AskNyaya() {
+  const { token, logout } = useAuth(); // the server only answers signed-in users
   const [input, setInput] = useState('');
   const [attachedFile, setAttachedFile] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
@@ -130,7 +132,7 @@ export default function AskNyaya() {
       const history = earlier
         .slice(-10)
         .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text }));
-      const reply = await askNyaya(messageText, null, history, setProgress);
+      const reply = await askNyaya(messageText, null, history, setProgress, token);
       // 'no_answer' replies already include the helpline; add it when the AI model is offline.
       const text =
         reply.mode === 'retrieval_only' ? `${reply.text}\n\n${reply.helpline.text}` : reply.text;
@@ -146,6 +148,11 @@ export default function AskNyaya() {
         }
       ]);
     } catch (err) {
+      // Expired sign-in: log out, and ProtectedRoute sends the user to the sign-in page.
+      if (err.status === 401) {
+        logout();
+        return;
+      }
       setMessages((prev) => [
         ...prev,
         {
