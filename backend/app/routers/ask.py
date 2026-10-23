@@ -5,9 +5,13 @@ Flow: message (+ chat history) -> rag.agent.run_agent() -> {answer, steps, citat
 The heavy RAG imports (embedding model, ChromaDB) are loaded on first use / at warm-up,
 so the rest of the API (login etc.) still starts instantly and works even if RAG is not set up.
 """
+import json
+import queue
+import threading
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api", tags=["Ask Nyaya (RAG)"])
@@ -67,23 +71,63 @@ class AskResponse(BaseModel):
     trace: List[TraceStep] = []
 
 
-@router.post("/ask", response_model=AskResponse)
-def ask(req: AskRequest):
-    # Plain `def` on purpose: FastAPI runs it in a worker thread, so the slow
-    # CPU-bound model call does not freeze other requests (e.g. login).
+def _answer(req: AskRequest, on_event=None):
+    """Shared by /ask and /ask/stream: cached chip answer, else the agent (or the single-pass pipeline)."""
     try:
-        from rag import config
+        from rag import cache, config
         from rag.agent import run_agent
         from rag.answer import answer_question
     except ImportError as e:
         raise HTTPException(status_code=503, detail=f"RAG components are not installed: {e}")
+    stored = cache.get(req.message, req.category, req.history)
+    if stored:
+        return stored
     try:
         if config.USE_AGENT:
             history = [t.model_dump() for t in req.history[-MAX_HISTORY_TURNS:]]
-            return run_agent(req.message, category=req.category, history=history)
+            return run_agent(req.message, category=req.category, history=history, on_event=on_event)
         return answer_question(req.message, category=req.category)
     except Exception as e:  # e.g. vector database not built yet
         raise HTTPException(status_code=503, detail=f"The legal knowledge base is not ready: {e}")
+
+
+@router.post("/ask", response_model=AskResponse)
+def ask(req: AskRequest):
+    # Plain `def` on purpose: FastAPI runs it in a worker thread, so the slow
+    # CPU-bound model call does not freeze other requests (e.g. login).
+    return _answer(req)
+
+
+def _sse(event, data):
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@router.post("/ask/stream")
+def ask_stream(req: AskRequest):
+    """Same answer as /ask, sent as Server-Sent Events so the page can show progress while the model works:
+        event: step    data: {"step": "search", "detail": "..."}      (zero or more)
+        event: result  data: <the AskResponse JSON>                    (or)  event: error  data: {"detail": "..."}
+    """
+    events = queue.Queue()
+
+    def work():
+        try:
+            result = _answer(req, on_event=lambda step, detail: events.put(("step", {"step": step, "detail": detail})))
+            events.put(("result", AskResponse.model_validate(result).model_dump()))
+        except HTTPException as e:
+            events.put(("error", {"detail": e.detail}))
+        except Exception as e:
+            events.put(("error", {"detail": f"Something went wrong while looking up your question: {e}"}))
+        events.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def stream():
+        while (item := events.get()) is not None:
+            yield _sse(*item)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/ask/status")

@@ -37,6 +37,12 @@ def is_available():
         return False
 
 
+def warm_up():
+    """Load the model into RAM now (about 45 s on a CPU laptop) so the first real question is not slow.
+    Uses the same num_ctx / num_thread as real calls, otherwise Ollama would reload the model."""
+    chat([{"role": "user", "content": "Hi"}], max_tokens=1, timeout=180)
+
+
 def chat(messages, schema=None, temperature=0.1, max_tokens=700, timeout=None):
     """Send a chat to the model and return its reply text.
 
@@ -48,7 +54,8 @@ def chat(messages, schema=None, temperature=0.1, max_tokens=700, timeout=None):
         "messages": messages,
         "stream": False,
         "keep_alive": config.LLM_KEEP_ALIVE,
-        "options": {"temperature": temperature, "num_predict": max_tokens, "num_ctx": 4096},
+        "options": {"temperature": temperature, "num_predict": max_tokens, "num_ctx": 4096,
+                    "num_thread": config.LLM_THREADS},
     }
     if schema:
         payload["format"] = schema

@@ -18,6 +18,16 @@ def _warm_up_rag():
         print("[SUCCESS] RAG knowledge base loaded.")
     except Exception as e:
         print(f"[WARNING] RAG not ready (build it with: python -m rag.ingest): {e}")
+        return
+    try:
+        from rag import llm
+        if llm.is_available():
+            llm.warm_up()
+            print("[SUCCESS] Local AI model loaded into memory.")
+        else:
+            print("[WARNING] Local AI model not available in Ollama; answers will show provisions only.")
+    except Exception as e:
+        print(f"[WARNING] Could not pre-load the AI model: {e}")
 
 
 @asynccontextmanager

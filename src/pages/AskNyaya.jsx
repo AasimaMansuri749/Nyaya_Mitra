@@ -19,7 +19,7 @@
  *   menuOpen      — true while the top-bar menu is open
  *
  * Real AI (RAG):
- *   requestReply() calls askNyaya() in services/askService.js -> POST /api/ask.
+ *   requestReply() calls askNyaya() in services/askService.js -> POST /api/ask/stream.
  *   The backend searches our legal documents and a local AI model writes the answer from them.
  *   If the request fails we show an honest error message, never made-up legal content.
  */
@@ -70,6 +70,7 @@ export default function AskNyaya() {
   const [attachedFile, setAttachedFile] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
+  const [progress, setProgress] = useState(''); // what the agent is doing right now ("Reading your situation")
   const [messages, setMessages] = useState([
     { role: 'ai', text: WELCOME_MESSAGE }
   ]);
@@ -122,13 +123,14 @@ export default function AskNyaya() {
   // `earlier` = the chat messages before this question (the welcome message is skipped by the caller).
   const requestReply = async (messageText, earlier = []) => {
     setIsThinking(true);
+    setProgress('');
 
     try {
       // Only the latest turns matter to the agent; this also keeps the request small in a long chat.
       const history = earlier
         .slice(-10)
         .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text }));
-      const reply = await askNyaya(messageText, null, history);
+      const reply = await askNyaya(messageText, null, history, setProgress);
       // 'no_answer' replies already include the helpline; add it when the AI model is offline.
       const text =
         reply.mode === 'retrieval_only' ? `${reply.text}\n\n${reply.helpline.text}` : reply.text;
@@ -154,6 +156,7 @@ export default function AskNyaya() {
       ]);
     } finally {
       setIsThinking(false);
+      setProgress('');
     }
   };
 
@@ -342,6 +345,7 @@ export default function AskNyaya() {
                   <span className="nm-dot" />
                   <span className="nm-dot" style={{ animationDelay: '160ms' }} />
                   <span className="nm-dot" style={{ animationDelay: '320ms' }} />
+                  {progress && <span className="ml-nm-3 text-nm-sm text-nm-muted">{progress}</span>}
                 </div>
               </div>
             )}

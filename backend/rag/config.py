@@ -43,10 +43,14 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 LLM_MODEL = os.getenv("NYAY_LLM_MODEL", "qwen2.5:3b")
 LLM_TIMEOUT = int(os.getenv("NYAY_LLM_TIMEOUT", "240"))     # seconds; CPU-only laptops are slow
 LLM_KEEP_ALIVE = "30m"                                      # keep the model in RAM between questions
+# CPU threads for the model. Physical cores are usually faster than all hyper-threads (laptop CPUs
+# throttle when every thread is busy). Assumes 2 threads per core; set NYAY_LLM_THREADS to override.
+LLM_THREADS = int(os.getenv("NYAY_LLM_THREADS", max(1, (os.cpu_count() or 2) // 2)))
 
 # Answering
 CONTEXT_K = 4              # sources given to the LLM (more = slower, CPU has to read all of them)
 CONTEXT_CHARS = 1000       # max characters taken from each source
 REWRITE_QUERY = os.getenv("NYAY_REWRITE", "1") == "1"   # LLM rewrites lay wording into legal terms before search
 AGENT_VERIFY = os.getenv("NYAY_VERIFY", "1") == "1"     # agent fact-checks each claim against its source (slower, safer)
-USE_AGENT = os.getenv("NYAY_AGENT", "1") == "1"       # /api/ask uses the multi-step agent (0 = old single-pass pipeline)
+USE_CACHE = os.getenv("NYAY_CACHE", "1") == "1"       # serve stored answers for the suggestion chips (see rag/cache.py)
+USE_AGENT =os.getenv("NYAY_AGENT", "1") == "1"       # /api/ask uses the multi-step agent (0 = old single-pass pipeline)
