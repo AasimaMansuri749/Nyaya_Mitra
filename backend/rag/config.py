@@ -43,9 +43,9 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 LLM_MODEL = os.getenv("NYAY_LLM_MODEL", "qwen2.5:3b")
 LLM_TIMEOUT = int(os.getenv("NYAY_LLM_TIMEOUT", "240"))     # seconds; CPU-only laptops are slow
 LLM_KEEP_ALIVE = "30m"                                      # keep the model in RAM between questions
-# CPU threads for the model. Physical cores are usually faster than all hyper-threads (laptop CPUs
-# throttle when every thread is busy). Assumes 2 threads per core; set NYAY_LLM_THREADS to override.
-LLM_THREADS = int(os.getenv("NYAY_LLM_THREADS", max(1, (os.cpu_count() or 2) // 2)))
+# CPU threads for the model; 0 = let Ollama choose. Measured on the dev laptop (i5-1135G7): 4 threads, 8 threads
+# and the default all gave 12-14 tokens/s, and changing the value makes Ollama reload the model, so it is opt-in.
+LLM_THREADS = int(os.getenv("NYAY_LLM_THREADS", "0"))
 
 # Answering
 CONTEXT_K = 4              # sources given to the LLM (more = slower, CPU has to read all of them)

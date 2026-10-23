@@ -27,7 +27,8 @@ ACT_SHORT = {"bns_2023": "BNS 2023", "it_act_extract": "IT Act 2000", "it_act_fu
              "jan_vishwas_2023": "Jan Vishwas Act 2023"}
 TYPE_LABEL = {"regulation": "RBI / Regulation", "case_law": "Case law", "procedure": "Procedure (SOP)",
               "govt_release": "Govt release", "case_study": "Case study", "research": "Research",
-              "textbook": "Reference", "statute": "Statute"}
+              "textbook": "Reference", "statute": "Statute",
+              "synthetic": "Scam guide (not legal authority)"}
 
 
 # ------------------------------------------------------------------ helpers
@@ -45,6 +46,9 @@ def format_citation(hit):
         return {"section": f"Section {hit['section']}",
                 "act": ACT_SHORT.get(hit["doc_id"], hit["doc_title"]),
                 "description": hit.get("section_title") or body[:120], "doc_id": hit["doc_id"]}
+    if hit["source_type"] == "case_law" and hit.get("section_title"):      # Q&A sets: label by case, not by dataset
+        return {"section": _shorten(hit["section_title"], 70), "act": TYPE_LABEL["case_law"],
+                "description": re.sub(r"\s+", " ", body)[:140] + "...", "doc_id": hit["doc_id"]}
     return {"section": f"{_shorten(hit['doc_title'])} (p.{hit['page']})",
             "act": TYPE_LABEL.get(hit["source_type"], hit["source_type"]),
             "description": re.sub(r"\s+", " ", body)[:140] + "...", "doc_id": hit["doc_id"]}

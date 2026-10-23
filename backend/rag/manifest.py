@@ -18,14 +18,15 @@ Fields
               loan_fraud, or general
   note        why it is excluded / any caveat
   keep_sections  (optional) for big statutes, only index these section numbers
+  keep_cases     (optional) for the IndicLegalQA .json, only index cases whose name contains one of these
 """
 
 BANK, UPI, LOAN, GEN = "banking_fraud", "upi_fraud", "loan_fraud", "general"
 
 
-def _d(id, root, path, title, source_type, tier, categories, note="", keep_sections=None):
+def _d(id, root, path, title, source_type, tier, categories, note="", keep_sections=None, keep_cases=None):
     return dict(id=id, root=root, path=path, title=title, source_type=source_type,
-                tier=tier, categories=categories, note=note, keep_sections=keep_sections)
+                tier=tier, categories=categories, note=note, keep_sections=keep_sections, keep_cases=keep_cases)
 
 
 # BNS sections relevant to banking / UPI / loan fraud (verified against the text in extract step)
@@ -49,8 +50,9 @@ MANIFEST = [
     _d("rbi_2017_liability_tables", "curated", "rbi_2017_liability_tables.txt",
        "RBI Circular 2017: liability Tables 1 and 2 (transcribed)", "regulation", 1, [BANK, UPI],
        note="Hand-transcribed because PDF extraction scrambles the table rows. Verify against the PDF, pages 2-3."),
-    _d("rbi_fraud_risk_mgmt_2024", "corpus", "RBI/RBI_Fraud_Risk_Management_Commercial_Banks_2024.pdf",
-       "RBI Master Directions on Fraud Risk Management in Commercial Banks, 2024", "regulation", 1, [BANK, LOAN]),
+    _d("rbi_fraud_risk_commercial_2026", "corpus", "jinal/Reserve Bank of India (Commercial Banks – Fraud Risk Management) Directions, 2026.pdf",
+       "RBI (Commercial Banks - Fraud Risk Management) Directions, 2026", "regulation", 1, [BANK, LOAN],
+       note="31 July 2026. Repeals the earlier fraud instructions, including the 2024 Master Directions."),
     _d("rbi_fmr", "corpus", "RBI/RBI_Fraud_Monitoring_Returns_FMR.pdf",
        "RBI Fraud Monitoring Returns (FMR)", "regulation", 1, [BANK, LOAN]),
     _d("rbi_card_directions_2022", "corpus", "RBI/RBI_Credit_Debit_Card_Directions_2022_Updated.pdf",
@@ -108,6 +110,22 @@ MANIFEST = [
        "Synthetic online banking fraud cases (NOT real cases)", "synthetic", 3, [BANK],
        note="Invented demo data. Kept out of default search so it can never be cited as a real case."),
 
+    _d("rbi_customer_protection_coop_2017", "corpus",
+       "jinal/RBI — Customer Protection and Limiting Liability for Unauthorised Electronic Banking Transactions.pdf",
+       "RBI Circular 2017 (Co-operative Banks): Customer Protection - Limiting Liability in Unauthorised Electronic Banking Transactions",
+       "regulation", 2, [BANK, UPI],
+       note="14 Dec 2017 version for urban / state / district central co-operative banks. Same liability regime as the commercial-bank circular."),
+    _d("pss_act_2007", "corpus", "jinal/Payment and Settlement Systems Act, 2007.pdf",
+       "Payment and Settlement Systems Act, 2007", "statute", 2, [BANK, UPI]),
+    _d("rbi_kyc_direction_2016", "corpus", "jinal/Know Your Customer (KYC) Direction, 2016.pdf",
+       "RBI Master Direction: Know Your Customer (KYC) Direction, 2016 (updated Aug 2025)", "regulation", 2, [BANK, LOAN]),
+    _d("indic_legal_qa_bank_fraud", "corpus", "jinal/IndicLegalQA Dataset_10K_Revised.json",
+       "Supreme Court judgments (IndicLegalQA)", "case_law", 2, [BANK, LOAN],
+       note="Only 6 of the 1,253 cases are about bank fraud, cheating or RBI fraud rules; the rest (service law, pollution, "
+            "medical colleges, ...) are not about our scope and are left out on purpose.",
+       keep_cases=["Rajesh Agarwal", "N. Raghavender", "M. Ramalingam", "Afroz Mohammed Hasanfatta",
+                   "Centrum Financial Services", "Religare Finvest"]),
+
     # ---------------- TIER 3: bulk / fallback ----------------
     _d("it_act_full", "corpus", "Information Technology Act,2000.pdf",
        "Information Technology Act, 2000 (full text)", "statute", 3, [BANK, UPI, LOAN]),
@@ -131,6 +149,22 @@ MANIFEST = [
        "Regulating Digital Banking: Legal Strategies in India", "research", 3, [BANK, UPI]),
     _d("ignou_cyber_laws", "corpus", "LAW_SCHOOL_MATERIAL/IGNOU_Block_3_Cyber_Laws.pdf",
        "IGNOU Block 3: Cyber Laws", "textbook", 3, [GEN]),
+
+    _d("rbi_fraud_risk_mgmt_2024", "corpus", "RBI/RBI_Fraud_Risk_Management_Commercial_Banks_2024.pdf",
+       "RBI Master Directions on Fraud Risk Management in Commercial Banks, 2024 (superseded)", "regulation", 3, [BANK, LOAN],
+       note="Repealed by the 2026 Directions; kept only so old citations can still be traced."),
+    _d("rbi_fraud_risk_ucb_2026", "corpus", "jinal/Reserve Bank of India (Urban Co-operative Banks – Fraud Risk Management) Directions, 2026.pdf",
+       "RBI (Urban Co-operative Banks - Fraud Risk Management) Directions, 2026", "regulation", 3, [BANK]),
+    _d("rbi_fraud_risk_sfb_2026", "corpus", "jinal/Reserve Bank of India (Small Finance Banks – Fraud Risk Management) Directions, 2026.pdf",
+       "RBI (Small Finance Banks - Fraud Risk Management) Directions, 2026", "regulation", 3, [BANK]),
+    _d("rbi_fraud_risk_payments_2026", "corpus", "jinal/Reserve Bank of India (Payments Banks – Fraud Risk Management) Directions, 2026.pdf",
+       "RBI (Payments Banks - Fraud Risk Management) Directions, 2026", "regulation", 3, [BANK, UPI]),
+    _d("rbi_fraud_risk_lab_2026", "corpus", "jinal/Reserve Bank of India (Local Area Banks – Fraud Risk Management) Directions, 2026.pdf",
+       "RBI (Local Area Banks - Fraud Risk Management) Directions, 2026", "regulation", 3, [BANK]),
+    _d("scam_scenarios", "corpus", "jinal/Untitled spreadsheet.xlsx",
+       "Scam scenario guide (practical tips; not legal authority)", "synthetic", 3, [BANK, UPI, LOAN],
+       note="Unknown origin, advice-style (UPI refund scam, fake QR code, KYC SMS ...). Same treatment as the synthetic cases: "
+            "never shown as a legal source. The .docx in the same folder holds the same table."),
 
     # ---------------- EXCLUDED (tier 0) ----------------
     _d("x_rbi_kyc_mislabeled", "corpus", "RBI/RBI_KYC_Master_Direction_Current.pdf", "(mislabeled)", "regulation", 0, [GEN],

@@ -54,9 +54,10 @@ def chat(messages, schema=None, temperature=0.1, max_tokens=700, timeout=None):
         "messages": messages,
         "stream": False,
         "keep_alive": config.LLM_KEEP_ALIVE,
-        "options": {"temperature": temperature, "num_predict": max_tokens, "num_ctx": 4096,
-                    "num_thread": config.LLM_THREADS},
+        "options": {"temperature": temperature, "num_predict": max_tokens, "num_ctx": 4096},
     }
+    if config.LLM_THREADS:
+        payload["options"]["num_thread"] = config.LLM_THREADS
     if schema:
         payload["format"] = schema
     if config.LLM_MODEL.startswith(("qwen3", "deepseek-r1")):
