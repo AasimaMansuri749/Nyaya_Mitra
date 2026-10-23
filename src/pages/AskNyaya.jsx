@@ -18,10 +18,10 @@
  *   messages      — array of all chat messages (role: 'user' | 'ai')
  *   menuOpen      — true while the top-bar menu is open
  *
- * Mock AI:
- *   getMockResponse() in chatData.js handles response selection.
- *   The setTimeout in requestReply simulates network latency.
- *   In production: replace it with a fetch() to the backend.
+ * Real AI (RAG):
+ *   requestReply() calls askNyaya() in services/askService.js -> POST /api/ask.
+ *   The backend searches our legal documents and a local AI model writes the answer from them.
+ *   If the request fails we show an honest error message, never made-up legal content.
  */
 
 import React, { useState, useRef, useEffect } from 'react';
@@ -29,7 +29,7 @@ import { Link } from 'react-router-dom';
 import {
   Bot, Paperclip, Mic, ArrowUp, X, FileText, Scale, SquarePen, Menu
 } from 'lucide-react';
-import { getMockResponse } from '../mock/chatData';
+import { askNyaya } from '../services/askService';
 import ChatBubble from '../components/ChatBubble';
 
 /**
@@ -117,29 +117,50 @@ export default function AskNyaya() {
     };
   }, [menuOpen]);
 
-  // Simulate AI reasoning delay, then add the AI response.
+  // Ask the backend (RAG + local AI model), then add the AI response.
   // Shared by handleSend and handleRegenerate.
-  const requestReply = (messageText) => {
+  // `earlier` = the chat messages before this question (the welcome message is skipped by the caller).
+  const requestReply = async (messageText, earlier = []) => {
     setIsThinking(true);
 
-    setTimeout(() => {
-      const response = getMockResponse(messageText);
+    try {
+      // Only the latest turns matter to the agent; this also keeps the request small in a long chat.
+      const history = earlier
+        .slice(-10)
+        .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text }));
+      const reply = await askNyaya(messageText, null, history);
+      // 'no_answer' replies already include the helpline; add it when the AI model is offline.
+      const text =
+        reply.mode === 'retrieval_only' ? `${reply.text}\n\n${reply.helpline.text}` : reply.text;
       setMessages((prev) => [
         ...prev,
         {
           role: 'ai',
-          text: response.answer,
-          citations: response.citations,
-          steps: response.steps,
+          text,
+          citations: reply.citations,
+          steps: reply.steps,
+          followUp: reply.followUp,
         }
       ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: `${err.message}\n\nIf you have lost money, call 1930 right away and report at cybercrime.gov.in.`,
+          citations: [],
+          steps: [],
+        }
+      ]);
+    } finally {
       setIsThinking(false);
-    }, 1000);
+    }
   };
 
   const handleSend = (textToSend) => {
     const messageText = typeof textToSend === 'string' ? textToSend : input;
-    if (!messageText.trim() && !attachedFile) return;
+    // Text is required: attached files are not analysed yet, so a file alone has nothing to send.
+    if (!messageText.trim()) return;
 
     const userMessage = {
       role: 'user',
@@ -155,7 +176,7 @@ export default function AskNyaya() {
       textareaRef.current.style.height = 'auto';
     }
 
-    requestReply(messageText);
+    requestReply(messageText, messages.slice(1));
   };
 
   // Replace the last AI reply with a fresh one for the same question
@@ -164,7 +185,7 @@ export default function AskNyaya() {
     if (isThinking || messages.length < 3) return;
     const lastUser = messages[messages.length - 2];
     setMessages((prev) => prev.slice(0, -1)); // Remove the old AI reply
-    requestReply(lastUser.text);
+    requestReply(lastUser.text, messages.slice(1, -2));
   };
 
   const handleFileUpload = (e) => {
@@ -403,7 +424,7 @@ export default function AskNyaya() {
             <button
               type="button"
               onClick={() => handleSend()}
-              disabled={(!input.trim() && !attachedFile) || isThinking}
+              disabled={!input.trim() || isThinking}
               className="w-nm-control-sm h-nm-control-sm rounded-full bg-nm-accent hover:bg-nm-accent-hover disabled:bg-nm-subtle disabled:cursor-not-allowed text-nm-on-accent disabled:text-nm-muted flex items-center justify-center shrink-0 transition-colors duration-nm"
               title="Send message"
               aria-label="Send message"

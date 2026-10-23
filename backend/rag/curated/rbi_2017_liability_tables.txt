@@ -1,0 +1,16 @@
+RBI Circular 2017 (DBR.No.Leg.BC.78/09.07.005/2017-18): Customer Protection - Limiting Liability of Customers in Unauthorised Electronic Banking Transactions. Tables 1 and 2, transcribed.
+
+TRANSCRIPTION NOTE: In the PDF these two tables are flattened by text extraction (the link between each account type and its amount is lost). This transcription restores the rows from the table layout on pages 2-3 of the circular. Please check it against the official PDF.
+
+Table 2 - Summary of customer's liability when the responsibility lies neither with the bank nor with the customer but elsewhere in the system (third party breach), by the time taken to report the unauthorised transaction from the date of receiving the communication from the bank:
+- Reported within 3 working days: zero liability. The customer loses nothing.
+- Reported within 4 to 7 working days: the customer's liability is the transaction value or the amount mentioned in Table 1, whichever is lower.
+- Reported beyond 7 working days: the customer's liability is as per the bank's Board approved policy.
+The number of working days is counted as per the working schedule of the home branch of the customer, excluding the date of receiving the communication.
+
+Table 1 - Maximum liability of a customer under paragraph 7 (ii) (reported within 4 to 7 working days):
+- Rs 5,000 maximum: BSBD (Basic Savings Bank Deposit) accounts.
+- Rs 10,000 maximum: all other savings (SB) accounts; pre-paid payment instruments and gift cards; current / cash credit / overdraft accounts of MSMEs; current accounts / cash credit / overdraft accounts of individuals with annual average balance (during the 365 days preceding the incidence of fraud) or limit up to Rs 25 lakh; credit cards with limit up to Rs 5 lakh.
+- Rs 25,000 maximum: all other current / cash credit / overdraft accounts; credit cards with limit above Rs 5 lakh.
+
+Example: an ordinary savings account holder who reports a third party breach after 5 working days is liable for the transaction value or Rs 10,000, whichever is lower.

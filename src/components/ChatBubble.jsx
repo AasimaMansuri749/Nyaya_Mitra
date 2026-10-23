@@ -10,7 +10,7 @@
  *
  * Props:
  *   role         — 'user' or 'ai'
- *   message      — { text, steps?, citations?, done? }
+ *   message      — { text, steps?, citations?, followUp?, done? }
  *   onRegenerate — optional; when given, a Regenerate icon is shown
  */
 
@@ -129,6 +129,13 @@ Yours sincerely,
             <span className="inline-block w-0.5 h-4 bg-nm-accent ml-0.5 align-middle animate-pulse" />
           )}
         </div>
+
+        {/* The agent needs one more fact to give a precise answer */}
+        {message.followUp && (
+          <p className="mt-nm-4 text-nm-sm text-nm-text-2 border-l-2 border-nm-accent pl-nm-4">
+            {message.followUp}
+          </p>
+        )}
 
         {/* IN-CHAT INTERACTIVE ACTION PLAN CONTAINER */}
         {message.steps && message.steps.length > 0 && (
