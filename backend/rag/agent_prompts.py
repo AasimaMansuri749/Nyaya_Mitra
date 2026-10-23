@@ -11,7 +11,7 @@ Read the conversation and the latest message, then return JSON with these fields
 - category: "banking_fraud", "upi_fraud", "loan_fraud" or "other".
 - situation: ONE plain English sentence saying what happened. Do not invent details.
 - shared_credentials: "yes" if the user says they shared an OTP, PIN, password, CVV or card details, or installed a screen-sharing app; "no" if they say they did not; otherwise "unknown".
-- reported_to_bank_days: how many working days passed before the user told the bank (integer). -1 if the user has not told the bank yet. null if not stated.
+- told_bank: when the user told the bank about the fraud. "within_3_days" if they told it the same day or within 3 working days; "4_to_7_days"; "after_7_days"; "not_yet" ONLY if the user says they have not told the bank; otherwise "unknown" (also use "unknown" when the user does not mention the bank).
 - money_lost: "yes", "no" or "unknown".
 - search_queries: 2 or 3 short English search queries written in the formal terms that Indian laws, RBI circulars, official procedures and court judgments use, for example "customer liability unauthorised electronic banking transaction", "cheating by personation", "reporting cyber financial fraud helpline", "criminal intimidation". Describe only what the user actually said.
 - missing_info: up to 2 short questions to ask the user, ONLY if the answer would change the advice (for example how soon they told the bank, or whether they shared an OTP). Use an empty list if nothing important is missing."""
@@ -23,12 +23,12 @@ UNDERSTAND_SCHEMA = {
         "category": {"type": "string", "enum": ["banking_fraud", "upi_fraud", "loan_fraud", "other"]},
         "situation": {"type": "string"},
         "shared_credentials": {"type": "string", "enum": ["yes", "no", "unknown"]},
-        "reported_to_bank_days": {"type": ["integer", "null"]},
+        "told_bank": {"type": "string", "enum": ["within_3_days", "4_to_7_days", "after_7_days", "not_yet", "unknown"]},
         "money_lost": {"type": "string", "enum": ["yes", "no", "unknown"]},
         "search_queries": {"type": "array", "items": {"type": "string"}},
         "missing_info": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["in_scope", "category", "situation", "shared_credentials", "reported_to_bank_days",
+    "required": ["in_scope", "category", "situation", "shared_credentials", "told_bank",
                  "money_lost", "search_queries", "missing_info"],
 }
 
@@ -45,7 +45,7 @@ COMPOSE_SYSTEM = """You are NyayMitra, an assistant that explains Indian law and
 You get the user's FACTS and numbered SOURCES. Write the answer using ONLY the SOURCES.
 
 RULES
-1. Apply the user's FACTS to the rules in the SOURCES. If a rule depends on a fact (number of days before reporting, whether credentials were shared, type of account), state which outcome applies to THIS user. If the needed fact is unknown, explain the possible outcomes briefly and ask for it in "follow_up_question".
+1. ALWAYS answer from the SOURCES first: "answer_points" must contain 2 to 4 items whenever the SOURCES are about the user's problem. Apply the user's FACTS to the rules. If a rule depends on a fact (how soon the bank was told, whether credentials were shared, type of account), state which outcome applies to THIS user; if that fact is unknown, state each possible outcome briefly. Asking in "follow_up_question" is an ADDITION to the answer, never a replacement for it.
 2. Every item in "answer_points" and "steps" must name the one SOURCE number that supports it. Never write something the cited SOURCE does not say.
 3. Never mention a section number, amount, time limit, phone number or website unless it appears in the SOURCES.
 4. Rules in RBI circulars, statutes and official procedures come first. A court judgment describes one past case: mention it only as a supporting example ("in one court case ...").
@@ -69,11 +69,13 @@ COMPOSE_SCHEMA = {
 
 
 def facts_block(u):
-    days = u.get("reported_to_bank_days")
-    days_txt = ("not stated" if days is None else "has NOT told the bank yet" if days < 0
-                else f"told the bank after {days} working day(s)")
+    days_txt = {"within_3_days": "told the bank the same day or within 3 working days",
+                "4_to_7_days": "told the bank after 4 to 7 working days",
+                "after_7_days": "told the bank after more than 7 working days",
+                "not_yet": "has NOT told the bank yet"}.get(u.get("told_bank"), "not stated")
+    note = f"\n- Note: {u['scenario_note']}" if u.get("scenario_note") else ""
     return (f"- What happened: {u.get('situation', '')}\n- Shared OTP/PIN/credentials: {u.get('shared_credentials', 'unknown')}\n"
-            f"- Reporting to the bank: {days_txt}\n- Money lost: {u.get('money_lost', 'unknown')}")
+            f"- Reporting to the bank: {days_txt}\n- Money lost: {u.get('money_lost', 'unknown')}{note}")
 
 
 def compose_messages(question, facts, context):

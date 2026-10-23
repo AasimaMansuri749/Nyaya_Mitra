@@ -142,6 +142,7 @@ export default function AskNyaya() {
           citations: reply.citations,
           steps: reply.steps,
           followUp: reply.followUp,
+          guide: reply.guide,
         }
       ]);
     } catch (err) {

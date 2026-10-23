@@ -6,7 +6,10 @@
  * answer with its sources. Nothing is generated in the browser.
  *
  * Returns the chat-message shape the UI already uses:
- *   { text, steps, citations: [{ section, act, description }], mode, helpline, disclaimer, followUp }
+ *   { text, steps, citations: [{ section, act, description }], mode, helpline, disclaimer, followUp, guide }
+ *
+ * guide (null when the question is not about fraud): { title, explanation, steps, contacts: [{ name, how, when }],
+ *   documents, documents_tip, key_info, templates: [{ title, text }] }
  *
  * mode: 'llm' (written answer) | 'no_answer' (documents do not cover it) | 'retrieval_only' (AI model offline)
  */
@@ -94,6 +97,7 @@ export async function askNyaya(message, category = null, history = [], onStep = 
       helpline: data.helpline,
       disclaimer: data.disclaimer,
       followUp: data.follow_up_question || '',
+      guide: data.guide || null,
     };
   } finally {
     clearTimeout(timer);

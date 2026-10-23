@@ -56,6 +56,31 @@ class TraceStep(BaseModel):
     seconds: float
 
 
+class GuideContact(BaseModel):
+    name: str
+    how: str
+    when: str
+
+
+class GuideTemplate(BaseModel):
+    title: str
+    text: str
+
+
+class Guide(BaseModel):
+    """Practical help written by us (rag/guide.py): steps, contacts, documents and ready-to-send letters."""
+    category: str
+    scenario: str = ""
+    title: str
+    explanation: str
+    steps: List[str]
+    contacts: List[GuideContact]
+    documents: List[str]
+    documents_tip: str
+    key_info: List[str]
+    templates: List[GuideTemplate]
+
+
 class AskResponse(BaseModel):
     mode: Literal["llm", "no_answer", "retrieval_only"]
     answerable: bool
@@ -69,26 +94,38 @@ class AskResponse(BaseModel):
     sources: List[SourceRef]
     follow_up_question: str = ""
     trace: List[TraceStep] = []
+    guide: Optional[Guide] = None
 
 
 def _answer(req: AskRequest, on_event=None):
-    """Shared by /ask and /ask/stream: cached chip answer, else the agent (or the single-pass pipeline)."""
+    """Shared by /ask and /ask/stream: cached chip answer, else the agent (or the single-pass pipeline).
+    Every fraud-related answer then gets the practical guide (steps, contacts, documents, letters)."""
     try:
         from rag import cache, config
         from rag.agent import run_agent
         from rag.answer import answer_question
+        from rag.guide import build_guide
     except ImportError as e:
         raise HTTPException(status_code=503, detail=f"RAG components are not installed: {e}")
     stored = cache.get(req.message, req.category, req.history)
-    if stored:
-        return stored
     try:
-        if config.USE_AGENT:
+        if stored:
+            result = dict(stored)
+        elif config.USE_AGENT:
             history = [t.model_dump() for t in req.history[-MAX_HISTORY_TURNS:]]
-            return run_agent(req.message, category=req.category, history=history, on_event=on_event)
-        return answer_question(req.message, category=req.category)
+            result = run_agent(req.message, category=req.category, history=history, on_event=on_event)
+        else:
+            result = answer_question(req.message, category=req.category)
     except Exception as e:  # e.g. vector database not built yet
         raise HTTPException(status_code=503, detail=f"The legal knowledge base is not ready: {e}")
+    # The user's first message describes what happened; a short follow-up answer like "2" does not.
+    situation = next((t.text for t in req.history if t.role == "user"), req.message)
+    guide = build_guide(f"{situation} {req.message}" if situation != req.message else req.message,
+                        result.get("facts"))     # steps come from the guide: the model's extra steps were generic repeats
+    if guide:
+        result["guide"] = guide
+        result["steps"] = guide["steps"]
+    return result
 
 
 @router.post("/ask", response_model=AskResponse)

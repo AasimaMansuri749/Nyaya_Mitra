@@ -22,6 +22,7 @@ from . import agent_prompts as P
 from . import config, llm, prompts
 from .answer import (DISCLAIMER, HELPLINE, _base, _dedupe, _parse_json, _remove_unsupported_sections,
                      format_citation)
+from .guide import scenario_note
 from .retrieve import citation, search
 
 MAX_QUERIES = 3
@@ -74,6 +75,8 @@ def run_agent(question, category=None, history=None, on_event=None, verify=None)
                    warnings=[str(e)], follow_up_question="", facts={}, trace=trace)
         return res
     u.setdefault("in_scope", True)
+    # What kind of fraud it is changes who bears the loss; tell the writing step (see guide.scenario_note).
+    u["scenario_note"] = scenario_note(" ".join([m["text"] for m in history if m["role"] == "user"] + [question]))
 
     if not u["in_scope"]:
         step("decide", "This is outside banking, UPI and loan fraud")
@@ -162,7 +165,16 @@ def run_agent(question, category=None, history=None, on_event=None, verify=None)
         follow_up = str(u["missing_info"][0]).strip()
     res["follow_up_question"] = follow_up
 
-    if not data.get("answerable") or not kept_points:
+    if data.get("answerable") and not kept_points:
+        # The sources are on topic but no written claim survived writing/checking: show the provisions themselves
+        # instead of wrongly saying the documents have nothing.
+        res.update(mode="retrieval_only", answerable=False, steps=[],
+                   answer="I could not write a reliable summary for your situation. These are the most relevant "
+                          "provisions in our legal documents:",
+                   citations=_dedupe([format_citation(h) for h in hits[:4]]))
+        return res
+
+    if not data.get("answerable"):
         res.update(mode="no_answer", answerable=False, steps=[],
                    answer=("I could not find a reliable answer to this in the legal documents I have. "
                            + HELPLINE["text"] + " A lawyer or your District Legal Services Authority can advise on "
