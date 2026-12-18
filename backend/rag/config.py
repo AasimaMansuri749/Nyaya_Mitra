@@ -50,6 +50,8 @@ LLM_THREADS = int(os.getenv("NYAY_LLM_THREADS", "0"))
 # Answering
 CONTEXT_K = 4              # sources given to the LLM (more = slower, CPU has to read all of them)
 CONTEXT_CHARS = 1000       # max characters taken from each source
+# The agent searches 2-4 queries (one per part of the question), so it gets one more source to cover every part.
+AGENT_CONTEXT_K = int(os.getenv("NYAY_AGENT_CONTEXT_K", "5"))
 REWRITE_QUERY = os.getenv("NYAY_REWRITE", "1") == "1"   # LLM rewrites lay wording into legal terms before search
 AGENT_VERIFY = os.getenv("NYAY_VERIFY", "1") == "1"     # agent fact-checks each claim against its source (slower, safer)
 USE_CACHE = os.getenv("NYAY_CACHE", "1") == "1"       # serve stored answers for the suggestion chips (see rag/cache.py)

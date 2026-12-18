@@ -15,6 +15,9 @@ How it picks the advice:
 """
 import re
 
+from .app_info import matches_other_topic
+from .case_state import BANK_CLAIM, bank_question, credentials_question, incident_statement, you_told_me
+
 # ------------------------------------------------------------------ contacts (shared building blocks)
 C_1930 = {"name": "National Cybercrime Helpline", "how": "Call 1930 (24x7) or report on cybercrime.gov.in",
           "when": "First, if money was lost. This is how the bank is alerted to freeze the money."}
@@ -46,6 +49,14 @@ LIABILITY = [
     "Once you report a valid unauthorised transaction, the bank must credit the amount within 10 working days, "
     "and resolve the complaint within 90 days.",
 ]
+# The bank says the user authorised it (e.g. "authenticated with your UPI PIN"); the user says they did not.
+# RBI 2017 circular, para 12 (in our library): the burden of proving customer liability lies on the bank.
+BANK_DISPUTE_POINT = ("Your bank says the payment was authorised, but you say you did not make or approve it. Under the RBI "
+                      "2017 circular (para 12), the burden of proving customer liability in an unauthorised electronic "
+                      "transaction lies on the bank, so its claim alone does not settle the matter. Ask the bank in writing "
+                      "how the transaction was authenticated (time, device, location). If it does not resolve your "
+                      "complaint within 30 days, or you are not satisfied with its reply, complain to the RBI Integrated "
+                      "Ombudsman (cms.rbi.org.in or 14448).")
 NEGLIGENCE = ("Because you shared an OTP, PIN or card details, the bank may call this customer negligence. The RBI circular "
               "says that then the customer bears the loss until the transaction is reported, and any loss after "
               "reporting is borne by the bank. So report immediately; the bank may still choose to waive the liability.")
@@ -324,7 +335,7 @@ RULES = [
     ("loan_app", r"loan app|lending app|instant loan|digital loan|\bloan\b.*(?:threat|harass|morph|recovery|contacts)|"
                  r"(?:threat|harass|morph|recovery agent).*\bloan\b|processing fee|upfront fee|advance fee"),
     ("task_investment", r"\btask|work.?from.?home|part.?time job|telegram|investment|invest(?:ed)?\b|trading|crypto|"
-                        r"returns|profit|(?:cannot|can.?t|unable to|not able to) withdraw|withdrawal|ipo|stock tip|deposit(?:ed)?\b"),
+                        r"returns|profit|(?:cannot|can.?t|unable to|not able to) withdraw|withdrawal|ipo|stock tip|deposit(?:ed)? (?:money|rs|₹|\d)"),
     ("upi_receive_trick", r"qr code|scan(?:ned)?\b|collect request|payment request|to receive money|olx|buyer|"
                           r"marketplace|request money"),
     ("card_fraud", r"\batm\b|skimm|clon(?:e|ed|ing)|swip(?:e|ed)|card (?:was|got) (?:used|misused|charged)|"
@@ -332,6 +343,11 @@ RULES = [
     ("phishing_link", r"\blink\b|\bapk\b|phishing|fake (?:app|website|site|sms|email)|clicked|opened (?:a |the )?(?:file|attachment)"),
     ("otp_vishing", r"\botp\b|\bcvv\b|\bpin\b|kyc|bank (?:representative|official|executive|manager|employee)|customer care|"
                     r"posing as|pretend|claiming to be|claimed to be|fake call|called me|account (?:will be )?block|card (?:will )?expire"),
+    # A clear denial ("without my permission", "I did not make it") beats the UPI keyword below: "someone transferred
+    # money by UPI without my permission" is an unauthorised debit, not a scam the user paid into themselves.
+    ("unauthorised_debit", r"without my (?:permission|consent|knowledge|approval|authori[sz]ation)|unauthori[sz]ed|"
+                           r"not (?:done by me|authori[sz]ed by me)|didn.?t (?:authori[sz]e|make|do) (?:it|this|that|the|any)|"
+                           r"did not (?:authori[sz]e|make|do) (?:it|this|that|the|any)"),
     ("upi_paid_scam", r"\bupi\b|gpay|google pay|phonepe|paytm|bhim|transferred|sent (?:rs|₹|money)|prize|lottery|refund|"
                       r"courier|lucky|reward|cashback|friend in need"),
     ("unauthorised_debit", r"debited|deducted|unauthori[sz]ed|without my|not (?:me|done by me)|didn.?t (?:do|authori[sz]e|make)|"
@@ -342,17 +358,62 @@ FRAUD_WORDS = (r"fraud|scam|cheat|fake|phish|hack|stolen|\bsteal|threat|blackmai
                r"deducted|lost (?:money|rs|₹)|duped|trapped|spam|suspicious|\bupi\b|\botp\b|\bbank\b|\bloan\b|\bcard\b|"
                r"\baccount\b|\bpin\b|\bkyc\b|\bqr\b|\bpayment\b|\bmoney\b|\bsim\b")
 
-# "I did not share any OTP" must not look like an OTP scam
-NEGATED = re.compile(r"(?:did not|didn.?t|never|not|without|no)\s+(?:\w+\s+){0,3}?(?:otp|pin|cvv)\b")
+# Words that show a message is about our subject (fraud, banking, payments, cyber crime, the law and rights around them).
+DOMAIN_WORDS = (r"fraud|scam|cheat|phish|hack|stolen|\bsteal|threat|blackmail|extort|harass|unauthori[sz]ed|debit|credit|"
+                r"deduct|duped|trapped|spam|suspicious|upi|otp|bank|loan|card|account|\bpin\b|kyc|\bqr\b|payment|pay\b|paid|"
+                r"money|rupee|rs\.?\s*\d|₹|\bsim\b|wallet|paytm|gpay|phonepe|bhim|netbanking|net banking|atm|cheque|transaction|"
+                r"transfer|refund|liabil|rbi|ombudsman|section|\bbns|bnss|\bact\b|\bfir\b|police|complain|cyber|crime|"
+                r"\blaw\b|legal|\brights?\b|identity|personation|forg|intimidat|1930|helpline|insurance|invest|crypto|"
+                r"password|\blink\b|\bapp\b|\bapk\b|scheme|task|lottery|prize|fake|impersonat|morph|recovery|"
+                r"lawyer|advocate|court|evidence|screenshot|arrest|parcel|customs|\bcbi\b|narcotic|\bcall|sms|whatsapp|telegram|"
+                r"e-?mail|message|website|online|internet|digital")
+CONTEXT_WORDS = (r"\b(?:i|i'm|i've|my|me|mine|we|our|us|it|its|this|that|these|those|they|them|their|he|she|him|her|now|"
+                 r"should|shall|will|would|next|then|after|before|soon|long|still|already|yet|again|more|else)\b")
+QUESTION_START = re.compile(r"^\s*(?:what|who|whom|whose|where|which|why|how|when|tell me|explain|define|name|list|give me|"
+                            r"can you tell|do you know|is it true|capital|translate|write|calculate|solve)\b|\?\s*$", re.I)
 
 
-def detect_scenario(question):
-    """Which kind of fraud this is, from the user's own words (None if nothing matches)."""
-    text = NEGATED.sub(" ", (question or "").lower())
-    for name, pattern in RULES:
-        if re.search(pattern, text):
-            return name
-    return None
+def looks_off_topic(message):
+    """True for a standalone question that has nothing to do with fraud, banking or the law ("What is the capital of
+    France?"). Judged on the latest message ALONE, so it also works in the middle of a fraud chat. It only says yes when
+    the message is clearly a general question: short replies to our follow-up questions ("Today at 3pm", "yes", "2") and
+    anything that mentions money, banks, cyber crime or the law are never off-topic. When unsure, False (the AI decides)."""
+    text = (message or "").strip().lower()
+    if not text or len(text.split()) > 40 or re.search(DOMAIN_WORDS, text):
+        return False
+    if matches_other_topic(text):           # landlord, divorce, tax ... clearly another subject, even said in the first person
+        return True
+    # "what should I do now?", "how long will it take?", "who do I call?": about the user's own case, so not general
+    if re.search(CONTEXT_WORDS, re.sub(r"\b(?:tell|give|show) me\b", " ", text)):
+        return False
+    return bool(QUESTION_START.search(text))
+
+
+# "I did not share any OTP or PIN" must not look like an OTP scam, and "I did not approve any collect request" must not
+# look like a collect-request trick. The whole denied list is removed ("OTP or PIN", "OTP, PIN and CVV").
+_ITEMS = r"otp|pin|cvv|password|card details|collect requests?|payment requests?|qr codes?|links?"
+NEGATED = re.compile(r"(?:did not|didn.?t|never|not|without|no)\s+(?:\w+\s+){0,4}?(?:" + _ITEMS + r")"
+                     r"(?:\s*(?:,|or|and|/|nor)\s*(?:any\s+|my\s+|the\s+|upi\s+)?(?:" + _ITEMS
+                     + r"|payments?|transactions?))*\b")
+# Words showing the user was actually called / tricked into an OTP (not just a bank's claim that a PIN was used)
+VISHING_CONTACT = (r"called me|\bcall\b|kyc|customer care|posing as|pretend|claim(?:ing|ed) to be|"
+                   r"bank (?:representative|official|executive)")
+
+
+def detect_scenario(question, facts=None):
+    """Which kind of fraud this is, from the user's own words (None if nothing matches).
+    `facts` (the case facts, see case_state.py) overrides keyword guesses that contradict what the user confirmed."""
+    text = BANK_CLAIM.sub(" ", (question or "").lower())        # "my bank says my PIN was used" is not the user's act
+    text = NEGATED.sub(" ", text)
+    name = next((n for n, pattern in RULES if re.search(pattern, text)), None)
+    facts = facts or {}
+    if facts.get("authorised") == "no":
+        # The user says they did not make or approve the payment: never treat it as a scam they paid into themselves.
+        if name is None or SCENARIOS.get(name, {}).get("bank_letter") == "authorised":
+            return "unauthorised_debit"
+    if name == "otp_vishing" and facts.get("shared_credentials") == "no" and not re.search(VISHING_CONTACT, text):
+        return "unauthorised_debit"
+    return name
 
 
 AUTHORISED_NOTE = ("The user approved the payment themselves after being tricked, so the RBI rules on UNAUTHORISED "
@@ -360,16 +421,16 @@ AUTHORISED_NOTE = ("The user approved the payment themselves after being tricked
                    "stress reporting fast so the receiving account can be frozen.")
 
 
-def scenario_note(question):
+def scenario_note(question, facts=None):
     """A fact for the answer-writing model when the kind of fraud changes who bears the loss (else "")."""
-    name = detect_scenario(question)
+    name = detect_scenario(question, facts)
     return AUTHORISED_NOTE if name in ("upi_paid_scam", "upi_receive_trick", "task_investment") else ""
 
 
 def _in_scope(question, facts):
     if facts and "in_scope" in facts:
         return bool(facts["in_scope"])
-    return detect_scenario(question) is not None or bool(re.search(FRAUD_WORDS, (question or "").lower()))
+    return detect_scenario(question, facts) is not None or bool(re.search(FRAUD_WORDS, (question or "").lower()))
 
 
 # ------------------------------------------------------------------ adapt the steps to the user's facts
@@ -378,7 +439,9 @@ BANK_TOLD = {
         "within_3_days": "You told the bank within 3 working days, which is the best case under the RBI rule. Now put it in writing (email, app or branch letter) and keep the complaint number and the date you reported.",
         "4_to_7_days": "You told the bank within 4 to 7 working days, so your liability may be capped at a fixed amount. Put the complaint in writing now (the letter below can be used) and ask the bank to confirm your liability under the RBI rules.",
         "after_7_days": "You told the bank after more than 7 working days, so your liability follows the bank's Board-approved policy. Send a written complaint now, ask the bank for that policy, and go to the RBI Ombudsman if it refuses.",
+        "not_yet": "You have not told the bank yet, so every day counts: under the RBI rule your liability is zero only if you report within 3 working days, and it is capped if you report within 7. Call the bank's fraud helpline now and put it in writing.",
     },
+    "authorised_not_yet": "You have not told your bank yet. Do it now: ask it to alert the receiving bank so the money can be held, and put the complaint in writing (the letter below can be used).",
     "authorised": "You have told the bank. Now put it in writing (the letter below can be used), ask it to inform the receiving bank to hold the money, and keep the complaint number.",
 }
 NO_MONEY_LOST = ("No money has been taken yet, so report the attempt on cybercrime.gov.in and keep the proof. "
@@ -413,6 +476,175 @@ def _merge_steps(base, extra):
     return out
 
 
+# ------------------------------------------------------------------ explaining THIS user's situation
+def situation_points(name, facts):
+    """What the rules mean for this user, from our own curated notes (RBI 2017 circular etc.) and the facts they gave.
+    Used when the AI model's own wording could not be verified, so the user still gets a real explanation."""
+    facts = facts or {}
+    s = SCENARIOS.get(name)
+    told, shared = facts.get("told_bank"), facts.get("shared_credentials")
+    if s is None:                                                    # kind of fraud not recognised
+        return [CHEATED_FIR, "Whatever the details, the fastest way to limit the loss is to report on 1930 / "
+                "cybercrime.gov.in and tell your bank, then to keep all proof. " + NO_FEE]
+    kind, pts = s["bank_letter"], []
+    if kind == "unauthorised" and facts.get("bank_response") and facts.get("authorised") == "no":
+        pts.append(BANK_DISPUTE_POINT)
+    if kind == "unauthorised":
+        if shared == "yes":
+            pts.append(NEGLIGENCE)
+        elif shared == "no":
+            pts.append("You say you did not share any OTP, PIN or card details, so the fault is unlikely to be yours and "
+                       "the RBI rule on unauthorised transactions can protect you.")
+        else:
+            pts.append("If the transaction was unauthorised, the RBI rules can protect you. How much you can lose depends "
+                       "mainly on how fast you tell the bank and on whether you shared an OTP or PIN.")
+        if told in BANK_TOLD["unauthorised"]:
+            pts.append(BANK_TOLD["unauthorised"][told])
+        else:
+            pts += [LIABILITY[0], LIABILITY[1]]
+        pts.append(LIABILITY[3])
+    elif kind == "authorised":
+        pts += [AUTHORISED, CHEATED_FIR]
+        pts.append(BANK_TOLD["authorised"] if told in ("within_3_days", "4_to_7_days", "after_7_days") else
+                   BANK_TOLD["authorised_not_yet"] if told == "not_yet" else
+                   "Report to 1930 and to your bank at once. The sooner the receiving bank is alerted, the better the "
+                   "chance that the money is still there to be frozen.")
+    else:                                                            # loan app: threats are crimes whatever you owe
+        pts += s["info"][:2]
+    return pts
+
+
+def fact_points(text, facts):
+    """Only the lines that depend on what the user has told us (how soon the bank was told, whether they shared an OTP),
+    so even a model-written answer starts with where THIS user stands."""
+    facts = facts or {}
+    s = SCENARIOS.get(detect_scenario(text, facts))
+    if s is None:
+        return []
+    told, shared, kind, pts = facts.get("told_bank"), facts.get("shared_credentials"), s["bank_letter"], []
+    if kind == "unauthorised" and facts.get("bank_response") and facts.get("authorised") == "no":
+        pts.append(BANK_DISPUTE_POINT)
+    if kind == "unauthorised" and shared in ("yes", "no"):
+        pts.append(NEGLIGENCE if shared == "yes" else "You say you did not share any OTP, PIN or card details, so the fault "
+                   "is unlikely to be yours and the RBI rule on unauthorised transactions can protect you.")
+    if kind == "unauthorised" and told in BANK_TOLD["unauthorised"]:
+        pts.append(BANK_TOLD["unauthorised"][told])
+    elif kind == "authorised" and told in ("within_3_days", "4_to_7_days", "after_7_days"):
+        pts.append(BANK_TOLD["authorised"])
+    elif kind == "authorised" and told == "not_yet":
+        pts.append(BANK_TOLD["authorised_not_yet"])
+    return pts
+
+
+def situation_explanation(text, facts, new_facts=None, previous=None):
+    """Plain-text (markdown) explanation of the user's situation and rights, built without the AI model.
+    new_facts: in a follow-up, only the facts the LATEST message added (the rest was already acknowledged).
+    previous:  (text, facts) of the conversation before this message; points already explained then are not repeated."""
+    facts = facts or {}
+    name = detect_scenario(text, facts)
+    lines = []
+    told = you_told_me(facts)       # the confirmed facts of the whole conversation, written by us
+    if new_facts is not None:
+        if new_facts:
+            lines.append("**Noted from your message:**\n" + "\n".join(f"- {t}" for t in new_facts))
+    elif len(told) >= 2:
+        lines.append("**What you have told me:**\n" + "\n".join(f"- {t}" for t in told))
+    elif facts.get("situation"):    # the model writes "The user sent ..."; speak to the user instead
+        said = re.sub(r"^(?:the )?(?:user|person|victim|customer)\b(?:'s)?", "You", facts["situation"].strip(), flags=re.I)
+        lines.append(f"**What you told me:** {said}")
+    points = situation_points(name, facts)
+    if previous:
+        before = set(situation_points(detect_scenario(previous[0], previous[1]), previous[1]))
+        fresh = [p for p in points if p not in before]
+        if not fresh:                   # nothing new follows from this message: say so, with the one key point
+            lines.append("**This does not change what I explained earlier:**\n- " + points[0])
+            return "\n\n".join(lines)
+        points = fresh
+    lines.append("**What this means for you:**\n" + "\n".join(f"- {p}" for p in points))
+    return "\n\n".join(lines)
+
+
+# ------------------------------------------------------------------ asking only what is still needed
+def _said(text, facts):
+    """Which useful details has the user already given? (so we never ask for them twice)"""
+    t = (text or "").lower()
+    facts = facts or {}
+    return {
+        "amount": bool(re.search(r"(?:₹|rs\.?|inr|rupees?)\s*\d|\d[\d,]*\s*(?:rs\b|rupees?|₹|k\b|lakhs?|thousand)|\b\d{3,}\b", t)),
+        "when": bool(re.search(r"today|yesterday|tonight|this (?:morning|evening|afternoon)|last (?:night|week|month)|\bago\b|"
+                               r"\b\d+\s*(?:hours?|hrs?|days?|minutes?|mins?|weeks?)\b|\bon \d|\d{1,2}[/-]\d{1,2}|"
+                               r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*\d|"
+                               r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|just now|few (?:minutes|hours)", t)),
+        "bank": facts.get("told_bank", "unknown") != "unknown" or bool(re.search(
+            r"(?:told|informed|called|reported|complain\w*|contacted|emailed).{0,30}(?:bank|1930|police|cyber)|"
+            r"(?:bank|1930|police).{0,25}(?:told|informed|reported|blocked)|not (?:yet )?(?:told|reported|informed)|"
+            r"(?:haven.?t|have not|didn.?t|did not) (?:told|reported|informed|called)", t)),
+        "credentials": facts.get("shared_credentials", "unknown") != "unknown" or bool(re.search(
+            r"\b(?:otp|pin|cvv|password)\b|screen.?shar|anydesk|teamviewer", t)),
+        "receiver": bool(re.search(r"@[a-z]{2,}|upi id|account (?:number|no)|\b\d{10}\b|\butr\b|transaction id", t)),
+        "paid": facts.get("money_lost", "unknown") != "unknown" or bool(re.search(r"\bpa(?:id|y)\b|deposit|transferr?ed|sent", t)),
+        "contacts": bool(re.search(r"contacts?|friends?|family|relatives?|photos?|morph|gallery|colleagues?", t)),
+    }
+
+
+# (detail, question) in order of importance. The first ones not yet answered are asked.
+Q_WHEN = ("when", "When did this happen (date and approximate time)? Money can only be frozen quickly if the receiving "
+                  "bank is alerted early.")
+Q_BANK_UPI = ("bank", "Have you already called 1930 or told your bank about this payment? If yes, how long after the payment?")
+Q_BANK_DEBIT = ("bank", "How soon after the debit did you tell your bank: the same day or within 3 working days, 4 to 7 "
+                        "working days, later, or not yet? This decides how much of the loss you can be asked to bear.")
+Q_AMOUNT = ("amount", "How much money was involved, and how was it paid (UPI, card, net banking)?")
+Q_RECEIVER = ("receiver", "Do you have the receiver's UPI ID, phone number or account number, and the transaction ID (UTR)? "
+                          "The bank and cyber cell need these to trace and freeze the money.")
+Q_CREDENTIALS = ("credentials", "Did you share any OTP, PIN, CVV or password, or install an app they asked you to? This "
+                                "changes who bears the loss under the RBI rules.")
+
+QUESTIONS = {
+    "upi_paid_scam": [Q_WHEN, Q_BANK_UPI, Q_AMOUNT, Q_RECEIVER],
+    "upi_receive_trick": [Q_WHEN, Q_BANK_UPI, Q_AMOUNT, Q_RECEIVER],
+    "otp_vishing": [Q_CREDENTIALS, Q_BANK_DEBIT, Q_WHEN, Q_AMOUNT],
+    "remote_access": [("credentials", "Did you open any banking or UPI app, or enter an OTP or PIN, while the app was "
+                                      "running? Have any debits happened since?"), Q_BANK_DEBIT, Q_WHEN],
+    "sim_swap": [("when", "When did your phone network stop working, and have any debits or new alerts happened since?"),
+                 Q_BANK_DEBIT, Q_AMOUNT],
+    "card_fraud": [Q_BANK_DEBIT, Q_AMOUNT, ("credentials", "Did you share the card number, OTP or CVV with anyone, or was "
+                                                           "the physical card with you at the time?")],
+    "unauthorised_debit": [Q_BANK_DEBIT, Q_CREDENTIALS, Q_AMOUNT],
+    "phishing_link": [("credentials", "Did you enter any banking details, card details or OTP on that page or app? Have any "
+                                      "debits happened since?"), Q_BANK_DEBIT, Q_WHEN],
+    "task_investment": [Q_AMOUNT, ("contacts", "Were you asked to pay more fees or tax to withdraw, and do you still have "
+                                               "the chat and the account or UPI IDs you paid?"), Q_BANK_UPI],
+    "loan_app": [("paid", "Did you pay any money to the app (how much), and are they threatening you or contacting your "
+                          "family and contacts?"), ("contacts", "Have they sent messages or morphed photos to people in your "
+                                                                "contacts, or threatened to?")],
+}
+DEFAULT_QUESTIONS = [("story", "Could you tell me step by step what happened: how you were contacted and what you did?"),
+                     Q_AMOUNT, Q_BANK_UPI]
+MAX_QUESTIONS = 2          # one short round of questions, not a form
+MAX_ROUNDS = 2             # after two rounds of questions, stop asking and just help
+
+
+def follow_up_questions(text, facts=None, assistant_turns=0):
+    """The most useful 1-2 questions for THIS kind of fraud that the user has not answered yet, as markdown ("" = none).
+    `text` is everything the user has said so far."""
+    if assistant_turns >= MAX_ROUNDS:
+        return ""
+    said = _said(text, facts)
+    todo = []
+    for key, q in QUESTIONS.get(detect_scenario(text, facts), DEFAULT_QUESTIONS):
+        # The case record (case_state.py) knows exactly which parts are still open: ask only those parts.
+        partial = credentials_question(facts) if q == Q_CREDENTIALS[1] else bank_question(facts) if key == "bank" else None
+        if partial is not None:
+            if partial:
+                todo.append(partial)
+        elif not said.get(key):
+            todo.append(q)
+    todo = todo[:MAX_QUESTIONS]
+    if not todo:
+        return ""
+    return "To give you precise advice, please tell me:\n" + "\n".join(f"- {q}" for q in todo)
+
+
 # ------------------------------------------------------------------ complaint letters
 SECTIONS = {
     "loan": "Sections 308 (extortion) and 351 (criminal intimidation) of the Bharatiya Nyaya Sanhita, 2023, and the "
@@ -445,7 +677,7 @@ My bank and account/card number (last 4 digits): [Bank name, xxxx]
 Transaction ID / UTR: [Transaction ID]
 Fraudster's details (phone, UPI ID, account, link, app or profile): [Details]
 
-Steps I have taken: I reported the matter on the National Cybercrime Helpline 1930 / cybercrime.gov.in (acknowledgement no. [Number, if any]) and informed my bank on [Date] (complaint no. [Number, if any]).
+Steps I have taken: [If done: reported on the National Cybercrime Helpline 1930 / cybercrime.gov.in, acknowledgement no. ___] [If done: informed my bank on DD/MM/YYYY, complaint no. ___]
 
 I request you to register an FIR under {sections}, and any other applicable provision, to investigate the matter, and to take steps to trace the accused and freeze the fraudulent funds.
 
@@ -529,19 +761,77 @@ Yours sincerely,
 
 
 def _what_happened(question, facts):
-    """The user's own words (first person, so the letter reads naturally); the model's summary is the fallback."""
-    text = re.sub(r"\s+", " ", question or "").strip()[:600]
-    text = text or ((facts or {}).get("situation") or "").strip()
-    return text or "[Describe what happened, in order, with dates]"
+    """The incident in the first person, built ONLY from the facts the user confirmed (case_state.incident_statement).
+    The user's messages are never pasted in: they contain questions ("am I eligible ...?") that do not belong in a
+    formal letter. Anything not known stays a [placeholder]."""
+    return incident_statement(facts) or "[Describe what happened, in order, with dates]"
+
+
+REPORTED_LINE = "I have also reported this on 1930 / cybercrime.gov.in (acknowledgement no. [Number, if any]) and will file an FIR."
+REPORTED_PLACEHOLDER = "[If done: I have also reported this on 1930 / cybercrime.gov.in, acknowledgement no. ___.]"
+BANK_DISPUTE = ("As I did not authorise this transaction, I also request you to share how it was authenticated (date, "
+                "time, device and location used) and the findings of your investigation.\n\n")
+
+
+def _fill(letter, facts):
+    """Never claim a step the user did not say they took; put in the amount and mode the user gave."""
+    facts = facts or {}
+    letter = letter.replace(REPORTED_LINE, REPORTED_PLACEHOLDER)
+    if facts.get("amount"):
+        letter = letter.replace("Amount: Rs [Amount]", f"Amount: {facts['amount']}") \
+                       .replace("Amount lost: Rs [Amount]", f"Amount lost: {facts['amount']}")
+    if facts.get("payment_mode"):
+        letter = letter.replace("[UPI / debit card / credit card / net banking / other]", facts["payment_mode"]) \
+                       .replace("[UPI / NEFT / IMPS / other]", facts["payment_mode"])
+    return letter
+
+
+# ------------------------------------------------------------------ what to show on THIS turn
+# The full guide (explanation, steps, contacts, documents, notes, letters) is shown once, on the first message about the
+# fraud. A follow-up gets only the part it asks for, so the chat does not repeat the same blocks every time.
+ASKS_LETTER = re.compile(r"\b(?:draft|write|prepare|template|format)\b.{0,40}\b(?:complaint|letter|fir|notice|email)\b|"
+                         r"\b(?:complaint letter|fir (?:format|draft|copy)|letter to (?:my|the) bank)\b", re.I)
+ASKS_STEPS = re.compile(r"what (?:should|can|do|must) i do|what to do|what (?:now|next)|next steps?|\bsteps\b|"
+                        r"how (?:do|can|should) i (?:get|recover|report|complain|file|proceed|escalate)|my options|"
+                        r"how to (?:get|recover|report|complain|file|escalate)", re.I)
+ASKS_CONTACT = re.compile(r"who (?:should|do|can|must) i (?:contact|call|approach|complain)|helpline|which number|"
+                          r"where (?:do|should|can) i (?:complain|report|go)|ombudsman|\bcontact\b|phone number", re.I)
+ASKS_DOCS = re.compile(r"\bdocuments?\b|\bproofs?\b|\bevidence\b|what (?:do|should) i keep|papers", re.I)
+_EMPTY_PARTS = {"explanation": "", "steps": [], "contacts": [], "documents": [], "documents_tip": "", "key_info": [],
+                "templates": []}
+
+
+def guide_for_turn(guide, latest, first_turn, scenario_changed=False):
+    """The part of the guide this turn needs (None = no guide block at all)."""
+    if not guide:
+        return None
+    if first_turn or scenario_changed:
+        return guide
+    keep = set()
+    if ASKS_LETTER.search(latest or ""):
+        keep.add("templates")
+    if ASKS_STEPS.search(latest or ""):
+        keep.update(("steps", "contacts"))
+    if ASKS_CONTACT.search(latest or ""):
+        keep.add("contacts")
+    if ASKS_DOCS.search(latest or ""):
+        keep.update(("documents", "documents_tip"))
+    if not keep:
+        return None
+    out = dict(guide, **_EMPTY_PARTS)        # same shape, empty sections are not shown by the chat page
+    for k in keep:
+        out[k] = guide[k]
+    return out
 
 
 # ------------------------------------------------------------------ main entry
-def build_guide(question, facts=None, llm_steps=None):
-    """The practical guide for this question, or None when the question is not about fraud."""
+def build_guide(question, facts=None, llm_steps=None, latest=""):
+    """The practical guide for this question, or None when the question is not about fraud.
+    question  everything the user has said (all turns); latest  the newest message (to see if a letter was asked for)"""
     if not _in_scope(question, facts):
         return None
     cat = (facts or {}).get("category")
-    name = detect_scenario(question)
+    name = detect_scenario(question, facts)
     # The agent's category is a hint when the words alone do not identify the kind of fraud.
     if name is None and cat == "loan_fraud":
         name = "loan_app"
@@ -557,13 +847,23 @@ def build_guide(question, facts=None, llm_steps=None):
         info.remove(NEGLIGENCE)      # the user said they did not share anything
 
     templates = [{"title": "Complaint to the police / cyber cell (for an FIR)",
-                  "text": _police_letter(s.get("sections"), what)}]
+                  "text": _fill(_police_letter(s.get("sections"), what), facts)}]
+    bank = None
     if s["bank_letter"] == "unauthorised":
-        templates.append({"title": "Letter to your bank (report an unauthorised transaction)",
-                          "text": _bank_letter_unauthorised(what)})
+        letter = _bank_letter_unauthorised(what)
+        if (facts or {}).get("bank_response") and (facts or {}).get("authorised") == "no":
+            letter = letter.replace(REPORTED_LINE, BANK_DISPUTE + REPORTED_LINE)
+        bank = {"title": "Letter to your bank (report an unauthorised transaction)", "text": _fill(letter, facts)}
     elif s["bank_letter"] == "authorised":
-        templates.append({"title": "Letter to your bank (report the fraud and ask it to hold the money)",
-                          "text": _bank_letter_authorised(what)})
+        bank = {"title": "Letter to your bank (report the fraud and ask it to hold the money)",
+                "text": _fill(_bank_letter_authorised(what), facts)}
+    if bank:
+        # "Draft a complaint to my bank" -> the bank letter comes first
+        asked_bank = re.search(r"\bbank\b", latest or "", re.I) and re.search(r"complaint|letter|draft|write", latest or "", re.I)
+        if asked_bank:
+            templates.insert(0, bank)
+        else:
+            templates.append(bank)
 
     return {
         "category": s["category"],

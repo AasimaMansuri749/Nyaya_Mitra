@@ -1,3 +1,4 @@
+
 """Step 3b - split cleaned paragraphs into chunks and attach metadata.
 
 A chunk is the unit we embed and retrieve (~1200 characters, ~300 tokens).

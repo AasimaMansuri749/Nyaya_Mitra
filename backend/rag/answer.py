@@ -15,11 +15,8 @@ import json
 import re
 
 from . import config, llm, prompts
+from .app_info import DISCLAIMER, HELPLINE, no_answer_reply   # the helpline and disclaimer text live in app_info.py
 from .retrieve import citation, search
-
-HELPLINE = {"number": "1930", "portal": "cybercrime.gov.in",
-            "text": "If money was lost, call 1930 immediately and report at cybercrime.gov.in."}
-DISCLAIMER = "This is general legal information from our document library, not legal advice."
 
 # Short names so citation badges stay readable.
 ACT_SHORT = {"bns_2023": "BNS 2023", "it_act_extract": "IT Act 2000", "it_act_full": "IT Act 2000",
@@ -134,10 +131,7 @@ def answer_question(question, category=None, k=None, rewrite=None):
     query = f"{question}  ||  {legal_query}" if legal_query else question
 
     if not hits:
-        res = _base("no_answer", query, hits)
-        res["answer"] = ("I could not find anything about this in the legal documents I have, so I can't answer "
-                         "reliably. " + HELPLINE["text"])
-        return res
+        return no_answer_reply(result=_base("no_answer", query, hits))
 
     context = prompts.build_context(hits, citation)
     try:
@@ -173,10 +167,7 @@ def answer_question(question, category=None, k=None, rewrite=None):
 
     answerable = bool(data.get("answerable")) and bool(answer.strip())
     if not answerable:
-        res.update(mode="no_answer",
-                   answer=("I could not find a reliable answer to this in the legal documents I have. "
-                           + HELPLINE["text"] + " A lawyer or your District Legal Services Authority can advise on your specific case."))
-        return res
+        return no_answer_reply(result=res)
 
     used = [n for n in data.get("used_sources", []) if isinstance(n, int) and 1 <= n <= len(hits)]
     chosen = [hits[n - 1] for n in used] or hits[:3]

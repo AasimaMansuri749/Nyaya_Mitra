@@ -8,7 +8,7 @@ from app.database import engine, SessionLocal, Base
 from app.models import User
 from app.auth import hash_password
 import threading
-from app.routers import auth, ask
+from app.routers import auth, ask, lawyers
 
 def _warm_up_rag():
     """Load the embedding model, vector DB and keyword index once. Failure is not fatal."""
@@ -94,6 +94,7 @@ app.include_router(auth.router)
 
 # Include RAG question-answering router
 app.include_router(ask.router)
+app.include_router(lawyers.router)
 
 @app.get("/")
 def root():

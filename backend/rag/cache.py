@@ -14,7 +14,8 @@ from . import config
 
 CACHE_FILE = config.RAG_DIR / "cached_answers.json"
 
-# Keep in sync with CATEGORY_CARDS in src/pages/AskNyaya.jsx.
+# Keep in sync with the four fraud chips in CATEGORY_CARDS in src/pages/AskNyaya.jsx. (Its two app-question chips,
+# "What can you help with?" and "How does this work?", are answered directly by rag/app_info.py and need no cache.)
 CHIP_QUESTIONS = [
     "I transferred ₹5,000 via UPI to an unknown ID after a fraudulent prize SMS.",
     "I shared an OTP with someone claiming to be an official bank representative.",

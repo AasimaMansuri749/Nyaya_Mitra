@@ -84,8 +84,14 @@ class Guide(BaseModel):
     templates: List[GuideTemplate]
 
 
+class PageLink(BaseModel):
+    """A page of this website the reply points to (the chat shows it as a button)."""
+    label: str
+    to: str
+
+
 class AskResponse(BaseModel):
-    mode: Literal["llm", "no_answer", "retrieval_only"]
+    mode: Literal["llm", "no_answer", "retrieval_only", "app_info", "guide_only"]
     answerable: bool
     answer: str
     steps: List[str]
@@ -98,11 +104,22 @@ class AskResponse(BaseModel):
     follow_up_question: str = ""
     trace: List[TraceStep] = []
     guide: Optional[Guide] = None
+    suggestions: List[str] = []      # questions the user can click to ask next
+    links: List[PageLink] = []       # pages of this website that help with the reply
 
 
 def _answer(req: AskRequest, on_event=None):
-    """Shared by /ask and /ask/stream: cached chip answer, else the agent (or the single-pass pipeline).
-    Every fraud-related answer then gets the practical guide (steps, contacts, documents, letters)."""
+    """Shared by /ask and /ask/stream: a question about the app itself is answered directly; otherwise a cached chip
+    answer, else the agent (or the single-pass pipeline). Every fraud-related answer then gets the practical guide
+    (steps, contacts, documents, letters)."""
+    # Questions about the chatbot / website ("which topics do you cover?", "how does this work?", "hello") never need
+    # the legal documents or the AI model, so they are answered first, instantly, and even when RAG is not set up.
+    from rag import app_info
+    intent = app_info.detect_app_intent(req.message)
+    if intent:
+        if on_event:
+            on_event("understand", "Looking that up about Nyaya Mitra")
+        return app_info.app_reply(intent)
     try:
         from rag import cache, config
         from rag.agent import run_agent
@@ -121,13 +138,23 @@ def _answer(req: AskRequest, on_event=None):
             result = answer_question(req.message, category=req.category)
     except Exception as e:  # e.g. vector database not built yet
         raise HTTPException(status_code=503, detail=f"The legal knowledge base is not ready: {e}")
-    # The user's first message describes what happened; a short follow-up answer like "2" does not.
-    situation = next((t.text for t in req.history if t.role == "user"), req.message)
-    guide = build_guide(f"{situation} {req.message}" if situation != req.message else req.message,
-                        result.get("facts"))     # steps come from the guide: the model's extra steps were generic repeats
-    if guide:
-        result["guide"] = guide
-        result["steps"] = guide["steps"]
+    # The guide sees the WHOLE case: every user message (facts are spread over the turns) and the case facts rebuilt
+    # from them (rag/case_state.py), so its letters and notes match what the user confirmed, not just the first message.
+    from rag.case_state import extract_facts, merge_facts
+    from rag.guide import detect_scenario, guide_for_turn
+    user_turns = [t.text for t in req.history[-MAX_HISTORY_TURNS:] if t.role == "user"] + [req.message]
+    convo = " ".join(user_turns)
+    facts = result.get("facts") or merge_facts({}, extract_facts(user_turns), convo)
+    full = build_guide(convo, facts, latest=req.message)
+    # Show the whole guide only once (first message, or when the kind of fraud changes); a follow-up gets only the part
+    # it asks for (letters, steps, contacts or documents), otherwise just the answer.
+    earlier = user_turns[:-1]
+    before = merge_facts({}, extract_facts(earlier), " ".join(earlier))
+    changed = bool(earlier) and detect_scenario(" ".join(earlier), before) != detect_scenario(convo, facts)
+    guide = guide_for_turn(full, req.message, first_turn=not earlier, scenario_changed=changed)
+    result["guide"] = guide
+    # Steps come from the guide (the model's were generic repeats); a follow-up that did not ask for steps gets none.
+    result["steps"] = guide["steps"] if guide else []
     return result
 
 

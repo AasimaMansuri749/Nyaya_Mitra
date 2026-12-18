@@ -19,6 +19,7 @@ ANSWER_SCHEMA = {
     "properties": {
         "answerable": {"type": "boolean"},
         "answer": {"type": "string"},
+        
         "steps": {"type": "array", "items": {"type": "string"}},
         "used_sources": {"type": "array", "items": {"type": "integer"}},
     },
