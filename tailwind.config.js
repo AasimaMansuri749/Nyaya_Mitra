@@ -4,6 +4,12 @@ export default {
     "./index.html",
     "./src/**/*.{js,jsx,ts,tsx}",
   ],
+  // Button.jsx and Badge.jsx build these class names dynamically ('btn-' + variant),
+  // so Tailwind cannot find them in the source. Keep them in the stylesheet.
+  safelist: [
+    'btn-primary', 'btn-secondary', 'btn-accent', 'btn-ghost',
+    'badge-primary', 'badge-accent', 'badge-info', 'badge-muted',
+  ],
   theme: {
     extend: {
       colors: {

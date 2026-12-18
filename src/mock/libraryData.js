@@ -9,8 +9,9 @@
  *   scamGuides      — awareness guides: how common scams work, red flags, what to do
  *   reportingSteps  — ordered steps to follow after a cyber fraud
  *   evidenceChecklist — what proof to preserve
- *   officialResources — government / regulator portals and helplines
  *   readingList     — books for deeper reading
+ *
+ * Official helplines and portals live in helplineData.js (the Helplines page).
  *
  * Note: this is general information, not legal advice. Penalties are summarised;
  * the Act text on India Code is the authority.
@@ -286,57 +287,6 @@ export const evidenceChecklist = [
   'Call logs, voice recordings and bank SMS or emails',
   'Bank statement showing the debit',
   'Do not delete chats or uninstall apps until you have saved copies',
-];
-
-export const officialResources = [
-  {
-    name: 'National Cyber Crime Reporting Portal',
-    detail: 'File online complaints for financial fraud and other cybercrime, and track your complaint.',
-    contact: 'cybercrime.gov.in',
-    url: 'https://cybercrime.gov.in',
-  },
-  {
-    name: 'National Cybercrime Helpline 1930',
-    detail: 'Report financial fraud immediately so banks can be alerted to freeze the money.',
-    contact: 'Dial 1930 (24×7)',
-    url: 'tel:1930',
-  },
-  {
-    name: 'Sanchar Saathi (Department of Telecommunications)',
-    detail: 'Check mobile connections issued in your name, block lost phones, and report suspicious calls and messages.',
-    contact: 'sancharsaathi.gov.in',
-    url: 'https://sancharsaathi.gov.in',
-  },
-  {
-    name: 'CERT-In',
-    detail: 'India\'s national agency for cyber security incidents, with security advisories and incident reporting.',
-    contact: 'cert-in.org.in',
-    url: 'https://www.cert-in.org.in',
-  },
-  {
-    name: 'Reserve Bank of India',
-    detail: 'Banking rules, the list of regulated lenders, fraud-awareness material and the Integrated Ombudsman.',
-    contact: 'rbi.org.in',
-    url: 'https://www.rbi.org.in',
-  },
-  {
-    name: 'NPCI (UPI)',
-    detail: 'UPI safety tips and the dispute and complaint process for UPI payments.',
-    contact: 'npci.org.in',
-    url: 'https://www.npci.org.in',
-  },
-  {
-    name: 'National Consumer Helpline',
-    detail: 'Complaints about online shopping fraud, refunds and fake products.',
-    contact: 'Dial 1915 · consumerhelpline.gov.in',
-    url: 'https://consumerhelpline.gov.in',
-  },
-  {
-    name: 'StopNCII.org',
-    detail: 'Helps stop intimate images from being shared on participating platforms by creating a digital fingerprint of the image.',
-    contact: 'stopncii.org',
-    url: 'https://stopncii.org',
-  },
 ];
 
 export const readingList = [

@@ -12,7 +12,7 @@
  *               'secondary'           — outlined
  *               'accent'              — orange/red alert style
  *               'ghost'               — transparent background
- *   size     — 'sm' | 'md' (default) | 'lg'
+ *   size     — 'sm' (36px) | 'md' (40px, default) | 'lg' (44px)
  *   className— extra CSS classes appended to the button
  *   ...props — any native <button> props (onClick, disabled, type, etc.)
  *
@@ -36,11 +36,12 @@ export default function Button({
   const base = 'btn-' + variant;
 
   // Extra padding/font-size classes for non-default sizes
-  // 'md' has no extra classes — its styles come entirely from the btn-{variant} class
+  // 'md' (40px) has no extra classes — its styles come entirely from the btn-{variant} class
+  // These utilities override the base button's min-height / padding / font size
   const sizes = {
-    sm: 'text-sm px-4 py-2',
+    sm: 'min-h-[36px] px-4 py-1.5 text-[13px]',
     md: '',
-    lg: 'text-lg px-8 py-4',
+    lg: 'min-h-[44px] px-6 py-2.5 text-[15px]',
   };
 
   return (

@@ -18,10 +18,10 @@
  *   messages      — array of all chat messages (role: 'user' | 'ai')
  *   menuOpen      — true while the top-bar menu is open
  *
- * Mock AI:
- *   getMockResponse() in chatData.js handles response selection.
- *   The setTimeout in requestReply simulates network latency.
- *   In production: replace it with a fetch() to the backend.
+ * Real AI (RAG):
+ *   requestReply() calls askNyaya() in services/askService.js -> POST /api/ask/stream.
+ *   The backend searches our legal documents and a local AI model writes the answer from them.
+ *   If the request fails we show an honest error message, never made-up legal content.
  */
 
 import React, { useState, useRef, useEffect } from 'react';
@@ -29,7 +29,8 @@ import { Link } from 'react-router-dom';
 import {
   Bot, Paperclip, Mic, ArrowUp, X, FileText, Scale, SquarePen, Menu
 } from 'lucide-react';
-import { getMockResponse } from '../mock/chatData';
+import { askNyaya } from '../services/askService';
+import { useAuth } from '../context/AuthContext';
 import ChatBubble from '../components/ChatBubble';
 
 /**
@@ -53,6 +54,15 @@ const CATEGORY_CARDS = [
   {
     title: 'Task & Work Fraud',
     prompt: 'I deposited ₹15,000 in a work-from-home task scheme and cannot withdraw.'
+  },
+  // Questions about the app itself: the server answers these directly (rag/app_info.py), instantly
+  {
+    title: 'What can you help with?',
+    prompt: 'What topics can you help with?'
+  },
+  {
+    title: 'How does this work?',
+    prompt: 'How does this website work?'
   }
 ];
 
@@ -60,16 +70,19 @@ const CATEGORY_CARDS = [
 const MENU_LINKS = [
   { to: '/',          label: 'Home' },
   { to: '/library',   label: 'Legal library' },
-  { to: '/helplines', label: 'Helplines' }
+  { to: '/helplines', label: 'Helplines' },
+  { to: '/lawyers',   label: 'Lawyers' }
 ];
 
-const WELCOME_MESSAGE = "Namaste! I am Nyaya Mitra, your AI legal guide for cybercrime incidents. Describe what happened in plain terms, and I'll generate the relevant statutory legal provisions and immediate action protocol.";
+const WELCOME_MESSAGE = "Namaste! I am Nyaya Mitra, your AI legal guide for online financial fraud. Describe what happened in plain terms, or ask what I can help with, and I'll explain your rights and what to do next.";
 
 export default function AskNyaya() {
+  const { token, logout } = useAuth(); // the server only answers signed-in users
   const [input, setInput] = useState('');
   const [attachedFile, setAttachedFile] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
+  const [progress, setProgress] = useState(''); // what the agent is doing right now ("Reading your situation")
   const [messages, setMessages] = useState([
     { role: 'ai', text: WELCOME_MESSAGE }
   ]);
@@ -117,29 +130,61 @@ export default function AskNyaya() {
     };
   }, [menuOpen]);
 
-  // Simulate AI reasoning delay, then add the AI response.
+  // Ask the backend (RAG + local AI model), then add the AI response.
   // Shared by handleSend and handleRegenerate.
-  const requestReply = (messageText) => {
+  // `earlier` = the chat messages before this question (the welcome message is skipped by the caller).
+  const requestReply = async (messageText, earlier = []) => {
     setIsThinking(true);
+    setProgress('');
 
-    setTimeout(() => {
-      const response = getMockResponse(messageText);
+    try {
+      // Only the latest turns matter to the agent; this also keeps the request small in a long chat.
+      const history = earlier
+        .slice(-10)
+        .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text }));
+      const reply = await askNyaya(messageText, null, history, setProgress, token);
+      // 'no_answer' and 'app_info' replies already say everything needed; add the helpline only when the AI model is offline.
+      const text =
+        reply.mode === 'retrieval_only' ? `${reply.text}\n\n${reply.helpline.text}` : reply.text;
       setMessages((prev) => [
         ...prev,
         {
           role: 'ai',
-          text: response.answer,
-          citations: response.citations,
-          steps: response.steps,
+          text,
+          citations: reply.citations,
+          steps: reply.steps,
+          followUp: reply.followUp,
+          guide: reply.guide,
+          suggestions: reply.suggestions,
+          links: reply.links,
+          mode: reply.mode,
         }
       ]);
+    } catch (err) {
+      // Expired sign-in: log out, and ProtectedRoute sends the user to the sign-in page.
+      if (err.status === 401) {
+        logout();
+        return;
+      }
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: `${err.message}\n\nIf you have lost money, call 1930 right away and report at cybercrime.gov.in.`,
+          citations: [],
+          steps: [],
+        }
+      ]);
+    } finally {
       setIsThinking(false);
-    }, 1000);
+      setProgress('');
+    }
   };
 
   const handleSend = (textToSend) => {
     const messageText = typeof textToSend === 'string' ? textToSend : input;
-    if (!messageText.trim() && !attachedFile) return;
+    // Text is required: attached files are not analysed yet, so a file alone has nothing to send.
+    if (!messageText.trim()) return;
 
     const userMessage = {
       role: 'user',
@@ -155,7 +200,7 @@ export default function AskNyaya() {
       textareaRef.current.style.height = 'auto';
     }
 
-    requestReply(messageText);
+    requestReply(messageText, messages.slice(1));
   };
 
   // Replace the last AI reply with a fresh one for the same question
@@ -164,7 +209,7 @@ export default function AskNyaya() {
     if (isThinking || messages.length < 3) return;
     const lastUser = messages[messages.length - 2];
     setMessages((prev) => prev.slice(0, -1)); // Remove the old AI reply
-    requestReply(lastUser.text);
+    requestReply(lastUser.text, messages.slice(1, -2));
   };
 
   const handleFileUpload = (e) => {
@@ -278,7 +323,7 @@ export default function AskNyaya() {
               How can I help you today?
             </h1>
             <p className="text-nm-sm text-nm-muted mt-nm-2">
-              Describe what happened to get legal next steps.
+              Describe what happened to get legal next steps, or ask what I can help with.
             </p>
 
             {/* Suggestion chips */}
@@ -308,6 +353,8 @@ export default function AskNyaya() {
                 message={msg}
                 // Only the latest AI reply can be regenerated
                 onRegenerate={msg.role === 'ai' && idx === arr.length - 1 && !isThinking ? handleRegenerate : undefined}
+                // Clickable follow-up questions are offered on the latest AI reply only
+                onSuggest={msg.role === 'ai' && idx === arr.length - 1 && !isThinking ? handleSend : undefined}
               />
             ))}
 
@@ -321,6 +368,7 @@ export default function AskNyaya() {
                   <span className="nm-dot" />
                   <span className="nm-dot" style={{ animationDelay: '160ms' }} />
                   <span className="nm-dot" style={{ animationDelay: '320ms' }} />
+                  {progress && <span className="ml-nm-3 text-nm-sm text-nm-muted">{progress}</span>}
                 </div>
               </div>
             )}
@@ -403,7 +451,7 @@ export default function AskNyaya() {
             <button
               type="button"
               onClick={() => handleSend()}
-              disabled={(!input.trim() && !attachedFile) || isThinking}
+              disabled={!input.trim() || isThinking}
               className="w-nm-control-sm h-nm-control-sm rounded-full bg-nm-accent hover:bg-nm-accent-hover disabled:bg-nm-subtle disabled:cursor-not-allowed text-nm-on-accent disabled:text-nm-muted flex items-center justify-center shrink-0 transition-colors duration-nm"
               title="Send message"
               aria-label="Send message"

@@ -61,8 +61,12 @@ import { useAuth } from '../context/AuthContext';
 export default function Auth({ defaultTab = 'login' }) {
   // Get auth functions and navigate helper
   const { login, register, isAuthenticated, user } = useAuth();
-  const navigate  = useNavigate();
-  const location  = useLocation();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // ProtectedRoute sends visitors here with the page they wanted; after signing in we take them back to it.
+  const redirectTo = location.state?.from?.pathname || '/';
+  const cameFromProtectedPage = !!location.state?.from;
 
   // Read the optional ?tab=login or ?tab=register query parameter from the URL
   const queryTab = new URLSearchParams(location.search).get('tab');
@@ -78,28 +82,44 @@ export default function Auth({ defaultTab = 'login' }) {
   }, [queryTab]);
 
   // ── Login form state ──
-  const [loginIdentifier,    setLoginIdentifier]    = useState(''); // email or phone
-  const [loginPassword,      setLoginPassword]      = useState('');
-  const [rememberMe,         setRememberMe]         = useState(true);
-  const [showLoginPassword,  setShowLoginPassword]  = useState(false); // toggle password visibility
+  const [loginIdentifier, setLoginIdentifier] = useState(''); // email or phone
+  const [loginPassword, setLoginPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
+  const [showLoginPassword, setShowLoginPassword] = useState(false); // toggle password visibility
 
   // ── Registration form state ──
-  const [regName,            setRegName]            = useState('');
-  const [regEmail,           setRegEmail]           = useState('');
-  const [regPhone,           setRegPhone]           = useState('');
-  const [regPassword,        setRegPassword]        = useState('');
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
-  const [showRegPassword,    setShowRegPassword]    = useState(false);
-  const [showConfirmPassword,setShowConfirmPassword]= useState(false);
-  const [agreeTerms,         setAgreeTerms]         = useState(false);
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+
+  // Wipe every field whenever the active tab changes (and on first mount),
+  // so credentials typed earlier never reappear when switching Sign In / Register.
+  useEffect(() => {
+    setLoginIdentifier('');
+    setLoginPassword('');
+    setShowLoginPassword(false);
+    setRegName('');
+    setRegEmail('');
+    setRegPhone('');
+    setRegPassword('');
+    setRegConfirmPassword('');
+    setShowRegPassword(false);
+    setShowConfirmPassword(false);
+    setAgreeTerms(false);
+  }, [activeTab]);
 
   // ── Shared UI state ──
-  const [errors,          setErrors]          = useState({});  // field-level validation errors
-  const [authError,       setAuthError]       = useState('');  // API-level error message
-  const [authSuccess,     setAuthSuccess]     = useState('');  // success message before redirect
-  const [isSubmitting,    setIsSubmitting]    = useState(false); // disables the submit button
+  const [errors, setErrors] = useState({});  // field-level validation errors
+  const [authError, setAuthError] = useState('');  // API-level error message
+  const [authSuccess, setAuthSuccess] = useState('');  // success message before redirect
+  const [isSubmitting, setIsSubmitting] = useState(false); // disables the submit button
   const [showForgotModal, setShowForgotModal] = useState(false); // forgot-password modal
-  const [forgotInput,     setForgotInput]     = useState('');  // email/phone entered in modal
+  const [forgotInput, setForgotInput] = useState('');  // email/phone entered in modal
   const [forgotSubmitted, setForgotSubmitted] = useState(false); // shows the "check your email" message
 
   /**
@@ -117,14 +137,14 @@ export default function Auth({ defaultTab = 'login' }) {
   function getPasswordStrength(password) {
     if (!password) return { score: 0, label: 'None', color: 'bg-neutral-border' };
     let score = 0;
-    if (password.length >= 8)        score++; // At least 8 chars
-    if (/[A-Z]/.test(password))      score++; // Has uppercase
-    if (/[0-9]/.test(password))      score++; // Has a digit
+    if (password.length >= 8) score++; // At least 8 chars
+    if (/[A-Z]/.test(password)) score++; // Has uppercase
+    if (/[0-9]/.test(password)) score++; // Has a digit
     if (/[^A-Za-z0-9]/.test(password)) score++; // Has special char
 
-    if (score <= 1) return { score: 1, label: 'Weak',     color: 'bg-danger' };
+    if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-danger' };
     if (score <= 3) return { score: 2, label: 'Moderate', color: 'bg-accent' };
-    return             { score: 3, label: 'Strong',   color: 'bg-primary' };
+    return { score: 3, label: 'Strong', color: 'bg-primary' };
   }
 
   // Recalculate password strength whenever the password field changes
@@ -156,7 +176,7 @@ export default function Auth({ defaultTab = 'login' }) {
       const signedInUser = await login(loginIdentifier, loginPassword);
       setAuthSuccess(`Welcome back, ${signedInUser.name}!`);
       setTimeout(() => {
-        navigate('/ask');
+        navigate(redirectTo, { replace: true });
       }, 700);
     } catch (err) {
       setAuthError(err.message || 'Failed to sign in. Please verify your details.');
@@ -209,7 +229,7 @@ export default function Auth({ defaultTab = 'login' }) {
 
       setAuthSuccess(`Account created successfully! Welcome, ${registeredUser.name}.`);
       setTimeout(() => {
-        navigate('/ask');
+        navigate(redirectTo, { replace: true });
       }, 800);
     } catch (err) {
       setAuthError(err.message || 'Registration failed. Please try again.');
@@ -279,6 +299,13 @@ export default function Auth({ defaultTab = 'login' }) {
           </button>
         </div>
 
+        {/* Shown when a signed-out visitor tried to open the chat, the library or the helplines */}
+        {cameFromProtectedPage && !authSuccess && (
+          <p className="mb-5 p-3.5 rounded-xl bg-neutral-bg border border-neutral-border text-sm text-neutral-body">
+            Please sign in or create a free account to use Ask Nyaya, the Legal Library and the Helplines.
+          </p>
+        )}
+
         {/* Error banner */}
         {authError && (
           <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2.5 animate-fadeIn">
@@ -308,6 +335,8 @@ export default function Auth({ defaultTab = 'login' }) {
                 </div>
                 <input
                   type="text"
+                  name="login-identifier"
+                  autoComplete="off"
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
                   placeholder="name@example.com "
@@ -321,7 +350,6 @@ export default function Auth({ defaultTab = 'login' }) {
                 <p className="mt-1 text-xs text-danger font-medium">{errors.loginIdentifier}</p>
               )}
             </div>
-
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-xs font-semibold text-neutral-heading uppercase tracking-wider">
@@ -341,6 +369,8 @@ export default function Auth({ defaultTab = 'login' }) {
                 </div>
                 <input
                   type={showLoginPassword ? 'text' : 'password'}
+                  name="login-password"
+                  autoComplete="new-password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Enter your password"
@@ -377,7 +407,7 @@ export default function Auth({ defaultTab = 'login' }) {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full btn-primary mt-2 flex items-center justify-center gap-2 font-semibold shadow-sm py-2.5"
+              className="w-full btn-primary mt-2 flex items-center justify-center gap-2 font-semibold shadow-sm"
             >
               {isSubmitting ? (
                 <span className="inline-block w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -396,6 +426,7 @@ export default function Auth({ defaultTab = 'login' }) {
           <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
             {/* Full Name */}
             <div>
+
               <label className="block text-xs font-semibold text-neutral-heading uppercase tracking-wider mb-1">
                 Full Name *
               </label>
@@ -405,6 +436,8 @@ export default function Auth({ defaultTab = 'login' }) {
                 </div>
                 <input
                   type="text"
+                  name="reg-name"
+                  autoComplete="off"
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
                   placeholder="e.g. Aakash Sharma"
@@ -430,6 +463,8 @@ export default function Auth({ defaultTab = 'login' }) {
                 </div>
                 <input
                   type="email"
+                  name="reg-email"
+                  autoComplete="off"
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                   placeholder="e.g. aakash@example.com"
@@ -444,7 +479,32 @@ export default function Auth({ defaultTab = 'login' }) {
               )}
             </div>
 
-
+            {/* Mobile Number */}
+            <div>
+              <label className="block text-xs font-semibold text-neutral-heading uppercase tracking-wider mb-1">
+                Mobile Number *
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-muted">
+                  <Phone size={17} />
+                </div>
+                <input
+                  type="tel"
+                  name="reg-phone"
+                  autoComplete="off"
+                  value={regPhone}
+                  onChange={(e) => setRegPhone(e.target.value)}
+                  placeholder="e.g. 9876543210"
+                  className={`w-full pl-10 pr-4 py-2.5 rounded-lg border text-sm transition-all focus:outline-none focus:ring-2 ${errors.regPhone
+                    ? 'border-danger focus:ring-red-200 bg-red-50/20'
+                    : 'border-neutral-border focus:border-primary focus:ring-primary-100 bg-white'
+                    }`}
+                />
+              </div>
+              {errors.regPhone && (
+                <p className="mt-1 text-xs text-danger font-medium">{errors.regPhone}</p>
+              )}
+            </div>
 
             {/* Password */}
             <div>
@@ -457,6 +517,8 @@ export default function Auth({ defaultTab = 'login' }) {
                 </div>
                 <input
                   type={showRegPassword ? 'text' : 'password'}
+                  name="reg-password"
+                  autoComplete="new-password"
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
                   placeholder="Enter your password"
@@ -486,6 +548,8 @@ export default function Auth({ defaultTab = 'login' }) {
                 </div>
                 <input
                   type={showConfirmPassword ? 'text' : 'password'}
+                  name="reg-confirm-password"
+                  autoComplete="new-password"
                   value={regConfirmPassword}
                   onChange={(e) => setRegConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
@@ -525,12 +589,28 @@ export default function Auth({ defaultTab = 'login' }) {
               </p>
             )}
 
-
+            {/* Terms */}
+            <div>
+              <label className="flex items-start gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={agreeTerms}
+                  onChange={(e) => setAgreeTerms(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 rounded text-primary focus:ring-primary border-neutral-border"
+                />
+                <span className="text-xs text-neutral-body leading-relaxed">
+                  I agree to the Terms of Legal Guidance &amp; Privacy Policy.
+                </span>
+              </label>
+              {errors.agreeTerms && (
+                <p className="mt-1 text-xs text-danger font-medium">{errors.agreeTerms}</p>
+              )}
+            </div>
 
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full btn-primary mt-2 flex items-center justify-center gap-2 font-semibold shadow-sm py-2.5"
+              className="w-full btn-primary mt-2 flex items-center justify-center gap-2 font-semibold shadow-sm"
             >
               {isSubmitting ? (
                 <span className="inline-block w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -548,33 +628,35 @@ export default function Auth({ defaultTab = 'login' }) {
         <div className="pt-5 mt-5 border-t border-neutral-border text-center text-sm text-neutral-body">
           {activeTab === 'login' ? (
             <p>
-              {/* Don't have an account?{' '}
+              Don't have an account?{' '}
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('register');
                   setAuthError('');
                   setAuthSuccess('');
+                  setErrors({});
                 }}
                 className="text-primary hover:text-primary-700 font-bold hover:underline ml-1"
               >
                 Register
-              </button> */}
+              </button>
             </p>
           ) : (
             <p>
-              {/* Already have an account?{' '}
+              Already have an account?{' '}
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('login');
                   setAuthError('');
                   setAuthSuccess('');
+                  setErrors({});
                 }}
                 className="text-primary hover:text-primary-700 font-bold hover:underline ml-1"
               >
                 Sign In
-              </button> */}
+              </button>
             </p>
           )}
         </div>
@@ -616,7 +698,7 @@ export default function Auth({ defaultTab = 'login' }) {
                 </p>
                 <button
                   onClick={() => setShowForgotModal(false)}
-                  className="w-full btn-primary text-sm py-2.5"
+                  className="w-full btn-primary"
                 >
                   Close
                 </button>
@@ -639,7 +721,7 @@ export default function Auth({ defaultTab = 'login' }) {
                   <button
                     type="button"
                     onClick={() => setShowForgotModal(false)}
-                    className="flex-1 btn-secondary text-sm py-2.5"
+                    className="flex-1 btn-secondary"
                   >
                     Cancel
                   </button>
@@ -647,7 +729,7 @@ export default function Auth({ defaultTab = 'login' }) {
                     type="button"
                     disabled={!forgotInput.trim()}
                     onClick={() => setForgotSubmitted(true)}
-                    className="flex-1 btn-primary text-sm py-2.5 disabled:opacity-50"
+                    className="flex-1 btn-primary disabled:opacity-50"
                   >
                     Send Recovery OTP
                   </button>

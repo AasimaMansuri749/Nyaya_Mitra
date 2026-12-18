@@ -10,6 +10,34 @@ from ..auth import hash_password, verify_password, create_access_token, get_curr
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
+PHONE_COLUMN_LENGTH = 15   # models.User.phone_number is String(15)
+
+
+def _digits_only(column):
+    """SQL expression: the stored phone with spaces, '+', '-' and brackets removed, so any format matches."""
+    for ch in (" ", "+", "-", "(", ")", "."):
+        column = func.replace(column, ch, "")
+    return column
+
+
+def _find_by_phone(db: Session, clean_phone: str):
+    """Find a user by the last 10 digits of a phone number, whatever format it was stored in."""
+    if len(clean_phone) < 10:
+        return None
+    return db.query(User).filter(
+        User.phone_number.isnot(None),
+        _digits_only(User.phone_number).like(f"%{clean_phone[-10:]}")
+    ).first()
+
+
+def _phone_to_store(raw, clean_phone):
+    """Keep the number as typed when it fits the column, otherwise store just the digits."""
+    if not clean_phone:
+        return None
+    raw = raw.strip()
+    return raw if len(raw) <= PHONE_COLUMN_LENGTH else clean_phone
+
+
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def register(req: UserRegisterRequest, db: Session = Depends(get_db)):
     """
@@ -27,16 +55,16 @@ def register(req: UserRegisterRequest, db: Session = Depends(get_db)):
         )
 
     # Check if phone number is already registered (if provided)
-    if clean_phone and len(clean_phone) >= 10:
-        existing_by_phone = db.query(User).filter(
-            User.phone_number.isnot(None),
-            User.phone_number.like(f"%{clean_phone[-10:]}%")
-        ).first()
-        if existing_by_phone:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="An account with this mobile number is already registered."
-            )
+    if clean_phone and not 10 <= len(clean_phone) <= 15:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid mobile number (10 to 15 digits)."
+        )
+    if _find_by_phone(db, clean_phone):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this mobile number is already registered."
+        )
 
     # Hash the password with bcrypt
     hashed = hash_password(req.password)
@@ -45,7 +73,7 @@ def register(req: UserRegisterRequest, db: Session = Depends(get_db)):
     new_user = User(
         full_name=req.full_name.strip(),
         email=normalized_email,
-        phone_number=req.phone_number.strip() if req.phone_number else None,
+        phone_number=_phone_to_store(req.phone_number, clean_phone),
         password_hash=hashed
     )
     db.add(new_user)
@@ -73,11 +101,8 @@ def login(req: UserLoginRequest, db: Session = Depends(get_db)):
     query = db.query(User).filter(func.lower(User.email) == trimmed)
     user = query.first()
 
-    if not user and clean_phone and len(clean_phone) >= 10:
-        user = db.query(User).filter(
-            User.phone_number.isnot(None),
-            User.phone_number.like(f"%{clean_phone[-10:]}%")
-        ).first()
+    if not user:
+        user = _find_by_phone(db, clean_phone)
 
     if not user:
         raise HTTPException(

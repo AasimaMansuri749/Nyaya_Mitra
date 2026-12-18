@@ -115,3 +115,6 @@ Thumbs.db
 dist-ssr
 *.local
 .env.*
+
+# RAG: generated data (extracted text, vector DB) - rebuild with `python -m rag.ingest`
+backend/rag/data/

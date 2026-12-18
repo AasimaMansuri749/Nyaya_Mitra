@@ -7,10 +7,10 @@
  *   2. Section guide    — individual sections with punishment (from legalData.js)
  *   3. Scam awareness   — how common scams work, red flags and what to do
  *   4. What to do       — step-by-step reporting guide and an evidence checklist
- *   5. Resources        — official portals, helplines and recommended books
+ *   5. Further reading  — recommended books (official helplines live on /helplines)
  *
  * State used:
- *   tab       — which tab is open
+ *   tab       — which tab is open (can be preset with /library?tab=scams)
  *   query     — the search text (applies to tabs 1–3)
  *   category  — the category filter on the Section guide tab
  *   openLaw / openScam — which law / scam card is expanded
@@ -19,14 +19,14 @@
  */
 
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Scale, Gavel, ShieldAlert, Siren, BookOpen, Search, ExternalLink, ChevronDown,
-  CheckCircle2, AlertTriangle, Phone, Landmark, MessageCircle, X
+  CheckCircle2, AlertTriangle, Phone, MessageCircle, X, ArrowRight
 } from 'lucide-react';
 import { legalEntries, categories } from '../mock/legalData';
 import {
-  keyLaws, scamGuides, reportingSteps, evidenceChecklist, officialResources, readingList
+  keyLaws, scamGuides, reportingSteps, evidenceChecklist, readingList
 } from '../mock/libraryData';
 
 // The tabs shown under the header. "search" says whether the search box applies.
@@ -35,7 +35,7 @@ const TABS = [
   { id: 'sections',  label: 'Section guide',      icon: Gavel,       search: true  },
   { id: 'scams',     label: 'Scam awareness',     icon: ShieldAlert, search: true  },
   { id: 'report',    label: 'What to do',         icon: Siren,       search: false },
-  { id: 'resources', label: 'Resources & books',  icon: BookOpen,    search: false },
+  { id: 'reading',   label: 'Further reading',    icon: BookOpen,    search: false },
 ];
 
 // Badge colours for the severity of an offence
@@ -71,7 +71,10 @@ function EmptyState({ onClear }) {
 }
 
 export default function LegalLibrary() {
-  const [tab, setTab] = useState('laws');
+  // The tab can be preset from the URL, e.g. /library?tab=scams
+  const [searchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const [tab, setTab] = useState(TABS.some((x) => x.id === urlTab) ? urlTab : 'laws');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All Categories');
   const [openLaw, setOpenLaw] = useState(null);
@@ -367,54 +370,25 @@ export default function LegalLibrary() {
                   </ul>
                 </div>
 
-                <a
-                  href="tel:1930"
+                <Link
+                  to="/helplines"
                   className={`flex items-center gap-nm-4 rounded-nm-lg bg-nm-accent text-nm-on-accent px-nm-6 py-nm-5 hover:bg-nm-accent-hover transition-colors duration-nm ${FOCUS}`}
                 >
                   <Phone size={18} className="shrink-0" />
-                  <span>
-                    <span className="block text-nm-sm font-semibold">Call 1930 now</span>
-                    <span className="block text-nm-xs text-white/90">National Cybercrime Helpline, 24×7</span>
+                  <span className="flex-1">
+                    <span className="block text-nm-sm font-semibold">Who to call and where to report</span>
+                    <span className="block text-nm-xs text-white/90">Official helplines and portals</span>
                   </span>
-                </a>
+                  <ArrowRight size={16} className="shrink-0" />
+                </Link>
               </aside>
             </div>
           )}
 
-          {/* ---------- 5. Resources & books ---------- */}
-          {tab === 'resources' && (
+          {/* ---------- 5. Further reading ---------- */}
+          {tab === 'reading' && (
             <>
-              <h2 className={`${H2} mb-nm-4`}>Official portals and helplines</h2>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-nm-4">
-                {officialResources.map((r) => {
-                  const external = r.url.startsWith('http');
-                  return (
-                    <a
-                      key={r.name}
-                      href={r.url}
-                      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                      className={`${CARD} p-nm-5 group hover:border-nm-accent transition-colors duration-nm ${FOCUS}`}
-                    >
-                      <div className="flex items-start gap-nm-4">
-                        <span className="w-nm-icon-box h-nm-icon-box rounded-nm-sm bg-nm-accent-soft text-nm-accent flex items-center justify-center shrink-0">
-                          <Landmark size={15} />
-                        </span>
-                        <div className="min-w-0">
-                          <h3 className="text-nm-sm font-semibold text-nm-text group-hover:text-nm-accent transition-colors duration-nm leading-snug">
-                            {r.name}
-                          </h3>
-                          <p className="text-nm-xs text-nm-text-2 mt-nm-1">{r.detail}</p>
-                          <p className="text-nm-xs font-medium text-nm-accent mt-nm-2 flex items-center gap-nm-2">
-                            {r.contact} {external && <ExternalLink size={12} />}
-                          </p>
-                        </div>
-                      </div>
-                    </a>
-                  );
-                })}
-              </div>
-
-              <h2 className={`${H2} mt-nm-8 mb-nm-1`}>Books for deeper reading</h2>
+              <h2 className={`${H2} mb-nm-1`}>Books for deeper reading</h2>
               <p className="text-nm-xs text-nm-muted mb-nm-4">
                 Many older books still quote the Indian Penal Code and CrPC. Check you have a recent edition that covers the BNS, BNSS and BSA.
               </p>

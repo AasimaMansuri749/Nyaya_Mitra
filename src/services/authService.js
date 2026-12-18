@@ -12,31 +12,41 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000
 async function handleResponse(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const errorMsg =
-      data.detail ||
-      (Array.isArray(data.detail) ? data.detail[0]?.msg : null) ||
-      data.message ||
-      'An unexpected error occurred. Please check the backend connection.';
-    throw new Error(errorMsg);
+    // FastAPI returns `detail` as a string for HTTPException and as an array for validation errors
+    const detail = Array.isArray(data.detail)
+      ? data.detail.map((d) => `${(d.loc || []).slice(1).join('.')}: ${d.msg}`).join('; ')
+      : data.detail;
+    throw new Error(
+      detail || data.message || 'An unexpected error occurred. Please check the backend connection.'
+    );
   }
   return data;
+}
+
+/**
+ * fetch wrapper that turns network failures into a readable message.
+ */
+async function request(path, body) {
+  try {
+    return await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Cannot reach the server. Please make sure the backend is running and try again.');
+  }
 }
 
 /**
  * Register a new user in MySQL via FastAPI.
  */
 export async function apiRegister({ name, email, phone, password }) {
-  const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      full_name: name.trim(),
-      email: email.trim(),
-      phone_number: phone ? phone.trim() : null,
-      password,
-    }),
+  const response = await request('/api/auth/register', {
+    full_name: name.trim(),
+    email: email.trim(),
+    phone_number: phone ? phone.trim() : null,
+    password,
   });
 
   return handleResponse(response);
@@ -46,15 +56,9 @@ export async function apiRegister({ name, email, phone, password }) {
  * Sign in an existing user with email or phone number.
  */
 export async function apiLogin({ identifier, password }) {
-  const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      identifier: identifier.trim(),
-      password,
-    }),
+  const response = await request('/api/auth/login', {
+    identifier: identifier.trim(),
+    password,
   });
 
   return handleResponse(response);
