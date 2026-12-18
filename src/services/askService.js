@@ -6,12 +6,14 @@
  * answer with its sources. Nothing is generated in the browser.
  *
  * Returns the chat-message shape the UI already uses:
- *   { text, steps, citations: [{ section, act, description }], mode, helpline, disclaimer, followUp, guide }
+ *   { text, steps, citations: [{ section, act, description }], mode, helpline, disclaimer, followUp, guide,
+ *     suggestions: [question], links: [{ label, to }] }
  *
  * guide (null when the question is not about fraud): { title, explanation, steps, contacts: [{ name, how, when }],
  *   documents, documents_tip, key_info, templates: [{ title, text }] }
  *
- * mode: 'llm' (written answer) | 'no_answer' (documents do not cover it) | 'retrieval_only' (AI model offline)
+ * mode: 'llm' (written answer) | 'no_answer' (documents do not cover it, or not a fraud question) |
+ *       'retrieval_only' (AI model offline) | 'app_info' (a question about this website / chatbot, answered directly)
  */
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
@@ -106,6 +108,8 @@ export async function askNyaya(message, category = null, history = [], onStep = 
       disclaimer: data.disclaimer,
       followUp: data.follow_up_question || '',
       guide: data.guide || null,
+      suggestions: data.suggestions || [], // questions the user can click to ask next
+      links: data.links || [],             // pages of this website that help: [{ label, to }]
     };
   } finally {
     clearTimeout(timer);

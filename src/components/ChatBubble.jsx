@@ -11,15 +11,19 @@
  *
  * Props:
  *   role         — 'user' or 'ai'
- *   message      — { text, steps?, citations?, followUp?, guide?, done? }
+ *   message      — { text, steps?, citations?, followUp?, guide?, done?, links?, suggestions? }
  *                  guide = { title, explanation, steps, contacts, documents, documents_tip, key_info, templates }
+ *                  links = [{ label, to }]  pages of this website the reply points to (shown as buttons)
+ *                  suggestions = [question] questions the user can click to ask next (shown when onSuggest is given)
  *   onRegenerate — optional; when given, a Regenerate icon is shown
+ *   onSuggest    — optional; called with the question text when a suggestion chip is clicked
  */
 
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import MarkdownText from './MarkdownText'; // Renders lists, bold and code in AI replies
 import {
-  Bot, Copy, Check, RefreshCw, Volume2, VolumeX, ThumbsUp, ThumbsDown
+  Bot, Copy, Check, RefreshCw, Volume2, VolumeX, ThumbsUp, ThumbsDown, ArrowUpRight
 } from 'lucide-react';
 
 // A heading with the content under it
@@ -70,7 +74,7 @@ function guideToText(message) {
   return parts.join('\n\n');
 }
 
-export default function ChatBubble({ role, message, onRegenerate }) {
+export default function ChatBubble({ role, message, onRegenerate, onSuggest }) {
   const isUser = role === 'user';
   const isStreaming = message.done === false;
 
@@ -118,6 +122,9 @@ export default function ChatBubble({ role, message, onRegenerate }) {
 
   const guide = message.guide;
   const steps = guide?.steps || message.steps || [];
+  // A follow-up reply carries only the part of the guide it needs (e.g. just the letters), without the
+  // "About this fraud" explanation, which is shown once at the start of the chat.
+  const showAbout = Boolean(guide?.explanation);
 
   return (
     <div className="nm-rise nm-msg flex items-start gap-nm-4 mb-nm-8">
@@ -128,7 +135,7 @@ export default function ChatBubble({ role, message, onRegenerate }) {
 
       <div className="flex-1 min-w-0">
         {/* What kind of fraud this is and how it works */}
-        {guide && (
+        {showAbout && (
           <div className="pt-nm-1">
             <h4 className="text-nm-sm font-semibold text-nm-text mb-nm-3">About this fraud: {guide.title}</h4>
             <p className="text-nm-base text-nm-text">{guide.explanation}</p>
@@ -136,8 +143,8 @@ export default function ChatBubble({ role, message, onRegenerate }) {
         )}
 
         {/* The AI's answer from the legal sources, applied to this user */}
-        <div className={guide ? 'mt-nm-7' : 'pt-nm-1'}>
-          {guide && <h4 className="text-nm-sm font-semibold text-nm-text mb-nm-3">Your situation and your rights</h4>}
+        <div className={showAbout ? 'mt-nm-7' : 'pt-nm-1'}>
+          {showAbout && <h4 className="text-nm-sm font-semibold text-nm-text mb-nm-3">Your situation and your rights</h4>}
           <div className="text-nm-text text-nm-base">
             <MarkdownText text={message.text} />
             {isStreaming && (
@@ -148,9 +155,9 @@ export default function ChatBubble({ role, message, onRegenerate }) {
 
         {/* The agent needs one more fact to give a precise answer */}
         {message.followUp && (
-          <p className="mt-nm-4 text-nm-sm text-nm-text-2 border-l-2 border-nm-accent pl-nm-4">
-            {message.followUp}
-          </p>
+          <div className="mt-nm-5 text-nm-base text-nm-text border-l-2 border-nm-accent pl-nm-5">
+            <MarkdownText text={message.followUp} />
+          </div>
         )}
 
         {/* Immediate steps — a plain numbered list */}
@@ -222,7 +229,7 @@ export default function ChatBubble({ role, message, onRegenerate }) {
 
         {/* Legal provisions — a plain list */}
         {message.citations && message.citations.length > 0 && (
-          <Section title="Legal provisions this is based on">
+          <Section title={message.mode === 'guide_only' ? 'Related legal provisions' : 'Legal provisions this is based on'}>
             <ul className="list-disc pl-nm-8 space-y-nm-2 text-nm-sm text-nm-text">
               {message.citations.map((c, i) => (
                 <li key={i} className="pl-nm-1 break-words">
@@ -231,6 +238,41 @@ export default function ChatBubble({ role, message, onRegenerate }) {
               ))}
             </ul>
           </Section>
+        )}
+
+        {/* Pages of this website that help with this reply */}
+        {message.links?.length > 0 && (
+          <div className="mt-nm-6 flex flex-wrap gap-nm-3">
+            {message.links.map((l) => (
+              <Link
+                key={l.to}
+                to={l.to}
+                className="inline-flex items-center gap-nm-2 h-nm-control-sm px-nm-5 rounded-nm-md border border-nm-border-strong bg-nm-surface text-nm-xs font-medium text-nm-text-2 hover:bg-nm-subtle hover:text-nm-text transition-colors duration-nm"
+              >
+                <span>{l.label}</span>
+                <ArrowUpRight className="nm-icon-sm" />
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {/* Questions to ask next — click to send (latest reply only) */}
+        {onSuggest && message.suggestions?.length > 0 && (
+          <div className="mt-nm-6">
+            <p className="text-nm-xs text-nm-muted mb-nm-3">You can ask next</p>
+            <div className="flex flex-col items-start gap-nm-3">
+              {message.suggestions.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => onSuggest(q)}
+                  className="text-left px-nm-5 py-nm-3 rounded-nm-lg border border-nm-border bg-nm-surface text-nm-sm text-nm-text-2 hover:bg-nm-subtle hover:text-nm-text transition-colors duration-nm"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
         {/* Reply actions — small, muted icons, revealed on hover (always visible on touch) */}

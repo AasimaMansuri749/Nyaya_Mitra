@@ -28,6 +28,7 @@ import AskNyaya from './pages/AskNyaya';
 import ActionPlan from './pages/ActionPlan';
 import LegalLibrary from './pages/LegalLibrary';
 import Helplines from './pages/Helplines';
+import LawyerFinder from './pages/LawyerFinder';
 import About from './pages/About';
 import Auth from './pages/Auth';
 
@@ -68,6 +69,7 @@ function Layout() {
           <Route path="/plan"      element={<ActionPlan />} />
           <Route path="/library"   element={<ProtectedRoute><LegalLibrary /></ProtectedRoute>} />
           <Route path="/helplines" element={<ProtectedRoute><Helplines /></ProtectedRoute>} />
+          <Route path="/lawyers"   element={<ProtectedRoute><LawyerFinder /></ProtectedRoute>} />
           <Route path="/about"     element={<About />} />
           {/* Both /login and /register use the same Auth component;  */}
           {/* defaultTab tells it which tab to open first */}

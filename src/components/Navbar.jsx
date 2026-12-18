@@ -39,6 +39,7 @@ const NAV_LINKS = [
   { to: '/ask',      label: 'Ask Nyaya Mitra' },
   { to: '/library',  label: 'Legal Library' },
   { to: '/helplines',label: 'Helplines' },
+  { to: '/lawyers',  label: 'Lawyers' },
   { to: '/about',    label: 'About' },
 ];
 

@@ -1,7 +1,7 @@
 /**
  * ProtectedRoute.jsx — Only registered, signed-in users may open the page inside it
  *
- * Used in App.jsx around the Ask Nyaya chat, the Legal Library and the Helplines pages.
+ * Used in App.jsx around the Ask Nyaya chat, the Legal Library, the Helplines and the Lawyer Finder pages.
  *   - While the saved session is still being checked with the server we show a short loading message,
  *     so a stale or edited local copy of the user never opens a page by itself.
  *   - A visitor who is not signed in is sent to /login. We remember the page they wanted

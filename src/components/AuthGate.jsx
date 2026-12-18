@@ -1,7 +1,7 @@
 /**
  * AuthGate.jsx — "Please sign in" popup for visitors who are not signed in
  *
- * When a signed-out visitor clicks a link to the Ask Nyaya chat, the Legal Library or the Helplines, they stay on
+ * When a signed-out visitor clicks a link to the Ask Nyaya chat, the Legal Library, the Helplines or the Lawyer Finder, they stay on
  * the page they are on (for example Home) and a popup explains that they need an account, with Sign In and
  * Create account buttons. After signing in, Auth.jsx brings them to the page they asked for.
  *
@@ -23,6 +23,7 @@ const PROTECTED_PAGES = {
   '/ask': 'Ask Nyaya, the AI legal assistant',
   '/library': 'the Legal Library',
   '/helplines': 'the Helplines directory',
+  '/lawyers': 'the Lawyer Finder',
 };
 
 // The protected path a click on this link would open, or null for any other link.

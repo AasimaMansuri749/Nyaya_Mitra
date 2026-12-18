@@ -54,6 +54,15 @@ const CATEGORY_CARDS = [
   {
     title: 'Task & Work Fraud',
     prompt: 'I deposited ₹15,000 in a work-from-home task scheme and cannot withdraw.'
+  },
+  // Questions about the app itself: the server answers these directly (rag/app_info.py), instantly
+  {
+    title: 'What can you help with?',
+    prompt: 'What topics can you help with?'
+  },
+  {
+    title: 'How does this work?',
+    prompt: 'How does this website work?'
   }
 ];
 
@@ -61,10 +70,11 @@ const CATEGORY_CARDS = [
 const MENU_LINKS = [
   { to: '/',          label: 'Home' },
   { to: '/library',   label: 'Legal library' },
-  { to: '/helplines', label: 'Helplines' }
+  { to: '/helplines', label: 'Helplines' },
+  { to: '/lawyers',   label: 'Lawyers' }
 ];
 
-const WELCOME_MESSAGE = "Namaste! I am Nyaya Mitra, your AI legal guide for cybercrime incidents. Describe what happened in plain terms, and I'll generate the relevant statutory legal provisions and immediate action protocol.";
+const WELCOME_MESSAGE = "Namaste! I am Nyaya Mitra, your AI legal guide for online financial fraud. Describe what happened in plain terms, or ask what I can help with, and I'll explain your rights and what to do next.";
 
 export default function AskNyaya() {
   const { token, logout } = useAuth(); // the server only answers signed-in users
@@ -133,7 +143,7 @@ export default function AskNyaya() {
         .slice(-10)
         .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text }));
       const reply = await askNyaya(messageText, null, history, setProgress, token);
-      // 'no_answer' replies already include the helpline; add it when the AI model is offline.
+      // 'no_answer' and 'app_info' replies already say everything needed; add the helpline only when the AI model is offline.
       const text =
         reply.mode === 'retrieval_only' ? `${reply.text}\n\n${reply.helpline.text}` : reply.text;
       setMessages((prev) => [
@@ -145,6 +155,9 @@ export default function AskNyaya() {
           steps: reply.steps,
           followUp: reply.followUp,
           guide: reply.guide,
+          suggestions: reply.suggestions,
+          links: reply.links,
+          mode: reply.mode,
         }
       ]);
     } catch (err) {
@@ -310,7 +323,7 @@ export default function AskNyaya() {
               How can I help you today?
             </h1>
             <p className="text-nm-sm text-nm-muted mt-nm-2">
-              Describe what happened to get legal next steps.
+              Describe what happened to get legal next steps, or ask what I can help with.
             </p>
 
             {/* Suggestion chips */}
@@ -340,6 +353,8 @@ export default function AskNyaya() {
                 message={msg}
                 // Only the latest AI reply can be regenerated
                 onRegenerate={msg.role === 'ai' && idx === arr.length - 1 && !isThinking ? handleRegenerate : undefined}
+                // Clickable follow-up questions are offered on the latest AI reply only
+                onSuggest={msg.role === 'ai' && idx === arr.length - 1 && !isThinking ? handleSend : undefined}
               />
             ))}
 
